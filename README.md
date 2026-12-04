@@ -23,7 +23,7 @@ TideFrame/
 
 | Plugin | Version | Description | Path |
 | --- | --- | --- | --- |
-| _(Populated as plugins are registered)_ | — | — | — |
+| `addressing-swarm` | `0.1.0` | Portable AI-Native Software Factory cadence (`/grill-me` ablation, blind MIT Axiomatic & Reuse-First plan audit, 5-role single-writer multi-agent execution, Three-Tier Verification, Two-Pillar Final Gate). | [plugins/addressing-swarm](./plugins/addressing-swarm/README.md) |
 
 ## Using TideFrame with Google Antigravity (AGY)
 
