@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "tideframe",
+  "description": "Modular AI agent skills and plugin marketplace.",
+  "owner": {
+    "name": "Boman Ng"
+  },
+  "plugins": []
+}
