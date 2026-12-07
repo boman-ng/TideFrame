@@ -56,7 +56,7 @@ At least one of the following four objective static metrics MUST strictly improv
 3. **Boundary Schema-Validation Consolidation**:
    Remove duplicate defensive parsing and redundant runtime schema checks along trusted internal call chains, consolidating runtime validation strictly at external hexagonal input ports.
 4. **Recurring Defect Sinking into `L0` Static Guards**:
-   Extract recurring defect or human-correction patterns (historical frequency $\ge 2$) from recent fixes or `quarantine/*` forensics and encode them as compiler type constraints, structural architecture tests, or autofix-guided static linter rules so the entire defect class is physically blocked at `L0`.
+   Extract recurring defect or human-correction patterns (observed across multiple fixes or `quarantine/*` forensics) and encode them as compiler type constraints, structural architecture tests, or autofix-guided static linter rules so the entire defect class is physically blocked at `L0`.
 
 ---
 

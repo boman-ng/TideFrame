@@ -23,7 +23,7 @@ TideFrame/
 
 | Plugin | Version | Description | Path |
 | --- | --- | --- | --- |
-| `tideframe` | `0.1.0` | Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (`main` / `preview` / `topic/*`), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| `tideframe` | `0.1.1` | Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (`main` / `preview` / `topic/*`), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel. | [plugins/tideframe](./plugins/tideframe/README.md) |
 
 ## Using TideFrame with Google Antigravity (AGY)
 

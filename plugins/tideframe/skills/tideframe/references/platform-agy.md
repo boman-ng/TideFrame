@@ -4,12 +4,14 @@ Thin hexagonal runtime adapter binding the portable `tideframe` core ([SKILL.md]
 
 ---
 
-## 1. Domain I & Interactive CLI/UI Bindings
+## 1. Domain I, Pre-Approval Blind Audit & Interactive CLI/UI Bindings
 
-- **Single-Decision Clarification (`ask_question`)**: After inspecting repository SSOTs and empirical read-only probes, resolve remaining high-leverage trade-offs **one decision at a time** via `ask_question` with the `(Recommended)` option placed first. Use plain text for trivial yes/no confirmations or open-ended prompts.
-- **Live Checklist (`update_steps`)**: Drive `update_steps` across multi-step (`3–8` step) synthesis, preview composition, and promotion runs (concise imperative titles, updated in parallel with tool calls, all steps marked `done` before the closing reply).
+- **Interactive Intent Alignment (`/grill-me` + `ask_question`)**: After inspecting repository SSOTs and empirical read-only probes, align unresolved design decisions **one decision at a time** via `ask_question` (recommended option first prefixed with `(Recommended)`), continuing across as many rounds as needed until zero unresolved intent ambiguity remains — never impose an arbitrary round cap. Use plain text for trivial yes/no confirmations or open-ended prompts.
+- **Domain I Artifact & Read-Only Blind Audit (`research` subagent)**: Before requesting Domain I execution approval, write the normalized **Unit Routing & Invariants Contract** (per-unit `Phase`, `refs/heads/topic/<id>`, pure external Invariants, and concrete `L0`–`L3` native gate bindings) as a reviewable Markdown artifact (inspected by the user via `/artifact`), and invoke one independent read-only `research` subagent (`invoke_subagent(..., TypeName="research")`) to blind-audit the contract against all four Domain I predicates. Converge blocking audit findings before presenting the artifact to the user.
+- **Hard Human Authorization Gate**: Answering a clarifying `ask_question` NEVER implicitly authorizes Domain II (`git worktree add` or source mutations). Wait for explicit user approval of the Domain I Contract Artifact unless the user explicitly instructed direct execution without review.
+- **Live Checklist (`update_steps`)**: Drive `update_steps` across non-trivial multi-step synthesis, local preview composition, and promotion runs (exact count matching distinct work phases — no arbitrary step-count bounds; concise imperative titles, updated in parallel with tool calls, all steps marked `done` before the closing reply).
 - **CLI-Safe Navigation & URI Guardrails**:
-  - Recommend CLI slash shortcuts (`/artifact`, `/plugin`, `/automation`, `/compact`) rather than nonexistent desktop UI buttons.
+  - Recommend CLI slash shortcuts (`/grill-me`, `/artifact`, `/plugin`, `/automation`, `/compact`) rather than nonexistent desktop UI buttons.
   - Key Customizations UI links strictly on the plugin's install directory segment (`dir = (.path | split("/") | last)` from Language Server `GetAllPlugins` piped through `jq` — never read `GetAllPlugins` unfiltered, and never key on `plugin.json`'s `name`): `` `[<name>](customization://<dir>)` ``.
   - Never emit unhandled `plugin://` or `plugins://` links, never hand-edit `<configDir>/config.json`, and never invoke restricted state-mutation RPCs (`JetboxWriteState`, `DeletePlugin`, `InstallCustomization`) from `run_command`.
 
@@ -19,16 +21,27 @@ Thin hexagonal runtime adapter binding the portable `tideframe` core ([SKILL.md]
 
 ### Track A — Cohesive Single-Unit Default
 
-Execute cohesive units directly in the active session context inside a single external `git worktree` (`<wt_dir>` outside `<main_repo>`, with isolated `.venv` / build-cache directories) following [SKILL.md](../SKILL.md) branch re-entry (`<pre_run_sha>`), inline `L0 -> L1 -> L2` hot-context repair, and `quarantine/<id>` rewind closure at zero multi-agent coordination cost.
+Execute a cohesive single unit directly in the active session context inside a single external `git worktree` (`<wt_dir>` outside `<main_repo>`, with isolated `.venv` / build-cache directories) following [SKILL.md](../SKILL.md) branch re-entry (`<pre_run_sha>`), convergence-driven `L0 -> L1 -> L2` hot-context repair, `quarantine/<id>` rewind closure, and automatic local Domain III preview composition at zero multi-agent coordination cost.
 
-### Track B — Standard CLI Session Autonomous Sharding (No `/swarm` Active)
+### Track B — Standard CLI Session Autonomous Parallelism (No `/swarm` Active)
 
 **Hard Rule**: Never call `swarm` (`add`, `status`, `models`, `title`) unprompted when `/swarm` was not invoked by the user.
+
+#### Mode B1 — Multiple Approved Orthogonal `topic/<id>` Units
+
+When Domain I decomposes a compound request into $M \ge 2$ file-disjoint independent `refs/heads/topic/<id>` units:
+
+1. Fan out independent units concurrently via `run_workflow` (`parallel`) or `invoke_subagent` (for direct delegation without staged orchestration), omitting `model` so session inheritance applies; serialize only topologically dependent units.
+2. Give each unit agent its own external worktree anchored at `main` (`git -C <main_repo> worktree add -b topic/<id> <wt_dir>/<id> main` or `workspace="share"` anchored via `git checkout -B topic/<id> main`) and isolated build/test caches.
+3. Require each unit agent to close `L0 -> L1 -> L2`, emit standardized Commit Trailers on `refs/heads/topic/<id>`, reclaim its worktree, and return `{ "unit": "<id>", "branch": "topic/<id>", "commit_sha": "<40-char-sha>" }`.
+4. Once all approved units finish, automatically close local Domain III (`refs/heads/preview` + out-of-tree `dist/preview-manifest.json` + local `L3` + `refs/notes/tideframe-attestations`) inside a clean external preview worktree.
+
+#### Mode B2 — Interface-First Intra-Unit Sharding ($k \ge 2$ Modules in One `topic/<id>`)
 
 When Domain I splits an acyclic multi-module unit across $k \ge 2$ disjoint shards:
 
 1. **Commit & `L0`-Verify Shared Interfaces First**: In the external `topic/<id>` worktree, commit shared cross-module interfaces/types, verify `./scripts/gate l0`, and record `<interface_sha>` (`git rev-parse HEAD`).
-2. **Fan Out via `run_workflow` (`parallel` + `workspace="share"`)** (or `invoke_subagent(..., Workspace="share")` for two simple shards):
+2. **Fan Out via `run_workflow` (`parallel` + `workspace="share"`)** (or `invoke_subagent(..., Workspace="share")` for direct un-staged fan-out):
    - Orchestrate concurrent shards with `parallel(shards, lambda s: agent(prompt=..., schema=SHARD_SCHEMA, role=..., workspace="share"))`, omitting `model` so session inheritance applies.
    - Pass `<interface_sha>`, exact owned file paths, forbidden shared paths, and isolated build-cache paths in every shard prompt.
    - Require each `workspace="share"` shard agent's **first shell action** to anchor a dedicated named branch at `<interface_sha>`:
@@ -50,19 +63,20 @@ When Domain I splits an acyclic multi-module unit across $k \ge 2$ disjoint shar
 
 When the user explicitly invokes `/swarm`, coordinate strictly through `swarm`, `post_message`, `read_board`, and `swarm_wait` per `native_swarm_coordination` (board tools attach on Turn 2 after Turn-1 `swarm{action: "add"}`):
 
-1. **Right-Sized Roster**:
+1. **Right-Sized Roster (Exact Structural Count, Zero Arbitrary Caps)**:
    - *Cohesive / coupled unit* $\rightarrow$ `1` task worker (`workspace: "inherit"` inside the external `topic/<id>` worktree), omitting read-only explorers, `monitor`, and a separate `verifier`.
-   - *Multi-module orthogonal shards* $\rightarrow$ `2–5` vertical slice workers (`workspace: "share"` when running overlapping locked builds/git; `workspace: "inherit"` on unlocked disjoint files with separate build dirs) wired incrementally after the shared-interface `[checkpoint]`.
+   - *Multiple orthogonal `topic/<id>` units* $\rightarrow$ one worktree-anchored worker per orthogonal `topic/<id>`, each landing its verified commits onto its own `refs/heads/topic/<id>` before `kill`.
+   - *Multi-module orthogonal shards inside one unit* $\rightarrow$ one vertical-slice worker per disjoint shard (`workspace: "share"` when running overlapping locked builds/git; `workspace: "inherit"` on unlocked disjoint files with separate build dirs) wired after the shared-interface `[checkpoint]`.
 2. **`swarm_pane` > `narrator` Mutual Exclusion**:
    - If `swarm_pane` is in `<skills>`, load `swarm_pane` before adding workers, maintain `<appData>/brain/<conv_id>/.system_generated/swarm/plan.json`, and **omit `narrator`** unless the user explicitly asks for `narrator` by name.
    - Add `narrator` (omitting `model`) **only** when `swarm_pane` is absent from `<skills>` and `swarm_narrator` is present in `<skills>`.
-3. **`monitor` & `verifier` Thresholds**:
-   - Add `monitor` (omitting `model`) **only** on `2+` task workers (or explicit user ask) when `swarm_monitor` is in `<skills>`. Never load `swarm_monitor` yourself, never reply to `@monitor`, and never `kill` `monitor` (wake `stopped` monitor via `@<monitor_name> resume`; replace `killed` with `monitor-2`).
-   - Add a read-only full-contract `verifier` on `3+` task workers (or explicit user ask); on `2`-worker swarms run direct cross-slice `L0 -> L1 -> L2` verification upon landing.
+3. **`monitor` & Zero Ceremonial Verifier Rule**:
+   - Add `monitor` (omitting `model`) **only** when concurrent task workers ($k \ge 2$) run (or on explicit user ask) and `swarm_monitor` is in `<skills>`. Never load `swarm_monitor` yourself, never reply to `@monitor`, and never `kill` `monitor` (wake `stopped` monitor via `@<monitor_name> resume`; replace `killed` with `monitor-2`).
+   - Omit a separate `verifier` worker by default (deterministic `L0 -> L1 -> L2` + Domain III `L3` own verification); spawn a read-only full-contract `verifier` only when explicitly requested by the user.
 4. **Workspace Landing & Closure**:
    - End the swarm-creation turn by printing the exact `open_board` value from the latest `add`/`status` result on its own line.
-   - Land all verified commits from `share`/`branch` workspaces onto `refs/heads/topic/<id>` **before** calling `swarm{action: "kill"}` (`kill` permanently deletes isolated workspaces).
-   - At completion, `kill` finished task workers (and any orphan helpers), post one unaddressed `[done] <summary>` line (no `@`) to quiet the board/Overview/`monitor`, and prune temporary shard refs/worktrees.
+   - Land all verified commits from `share`/`branch` workspaces onto their respective `refs/heads/topic/<id>` **before** calling `swarm{action: "kill"}` (`kill` permanently deletes isolated workspaces).
+   - At completion, `kill` finished task workers (and any orphan helpers), post one unaddressed `[done] <summary>` line (no `@`) to quiet the board/Overview/`monitor`, prune temporary shard refs/worktrees, and close local Domain III (`refs/heads/preview` + `L3` attestation).
 
 ---
 

@@ -7,20 +7,21 @@ Dual-phase **AI-Native Software Evolution** plugin pairing **Rising** capability
 ```mermaid
 flowchart TB
     subgraph D1["Domain I: Intent & Routing"]
-        IN_H["Human Intent / Experiential Feedback"] --> ROUTE["Invariants vs Heuristics\nLifecycle & Topology Routing"]
+        IN_H["Human Intent / Experiential Feedback"] --> ROUTE["Invariants vs Heuristics\nMulti-Unit Decomposition"]
         IN_E["Idle Entropy Telemetry"] --> ROUTE
+        ROUTE --> AUDIT["Independent Read-Only Audit\n+ Explicit Human Approval Gate"]
     end
 
     subgraph D2["Domain II: Elastic Synthesis & Hot-Context Repair"]
-        ROUTE --> KERNEL["Isomorphic Synthesis Micro-DAG\nExternal Worktree | Interface-First Shards"]
-        KERNEL --> GATES_LOCAL["Inline Left-Shift Gates\nL0 Static -> L1 Impacted -> L2 Probe"]
+        AUDIT --> KERNEL["Isomorphic Synthesis Micro-DAG\nParallel topic/* | Interface-First Shards"]
+        KERNEL --> GATES_LOCAL["Convergence-Driven Left-Shift Gates\nL0 Static -> L1 Impacted -> L2 Probe"]
     end
 
     subgraph D3["Domain III: Fault-Isolating Preview & Batch Attestation"]
         GATES_LOCAL --> TOPIC["refs/heads/topic/<id>"]
-        TOPIC --> PREVIEW["Declarative Ephemeral refs/heads/preview\nmain + Healthy topic/* (Out-of-Tree Manifest)"]
+        TOPIC --> PREVIEW["Local / CI Ephemeral refs/heads/preview\nmain + Healthy topic/* (Out-of-Tree Manifest)"]
         PREVIEW --> ART_P["Preview Artifact Delivery"]
-        PREVIEW --> L3["Debounced L3 Full Suite & E2E\nDirect <TREE_SHA> Attestation"]
+        PREVIEW --> L3["L3 Full Suite & E2E\nDirect <TREE_SHA> Attestation"]
     end
 
     subgraph D4["Domain IV: Experiential Promotion & Ebbing Feedback"]

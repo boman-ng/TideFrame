@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "tideframe",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (main / preview / topic/*), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel.",
       "source": "./plugins/tideframe",
       "strict": false,

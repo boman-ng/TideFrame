@@ -72,6 +72,26 @@ AGY_LEAK_PATTERNS = [
     re.compile(r"\bOrchestrator\b"),
     re.compile(r'workspace:\s*"share"'),
     re.compile(r'workspace="share"'),
+    re.compile(r'Workspace="share"'),
+    re.compile(r"/grill-me\b"),
+    re.compile(r"/artifact\b"),
+    re.compile(r"/swarm\b"),
+    re.compile(r"/plugin\b"),
+    re.compile(r"/automation\b"),
+    re.compile(r"/compact\b"),
+    re.compile(r"`research`\s+subagent"),
+]
+
+FORBIDDEN_ARBITRARY_CUTOFF_PATTERNS = [
+    re.compile(r"\bup to two\b", re.IGNORECASE),
+    re.compile(r"\bbounded retry budget\b", re.IGNORECASE),
+    re.compile(r"\brepair budget\b", re.IGNORECASE),
+    re.compile(r"\bat most one\b", re.IGNORECASE),
+    re.compile(r"\b3[–-]8\b"),
+    re.compile(r"\b2[–-]5\b"),
+    re.compile(r"\btwo simple shards\b", re.IGNORECASE),
+    re.compile(r"\b[23]\+\s*task workers\b", re.IGNORECASE),
+    re.compile(r"\b2-worker\b", re.IGNORECASE),
 ]
 
 COMPOSITION_ROOT_LINK = "./references/platform-agy.md"
@@ -100,7 +120,7 @@ class TestTideFrameContracts(unittest.TestCase):
         )
         self.assertEqual(pjson.get("name"), "tideframe")
         self.assertEqual(pjson.get("displayName"), "TideFrame")
-        self.assertEqual(pjson.get("version"), "0.1.0")
+        self.assertEqual(pjson.get("version"), "0.1.1")
         self.assertEqual(pjson.get("author"), "Boman Ng")
         self.assertEqual(pjson.get("repository"), "https://github.com/boman-ng/TideFrame")
         self.assertEqual(pjson.get("license"), "MIT")
@@ -123,15 +143,16 @@ class TestTideFrameContracts(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         entry = entries[0]
         self.assertEqual(entry.get("name"), pjson.get("name"))
-        self.assertEqual(entry.get("version"), "0.1.0")
+        self.assertEqual(entry.get("version"), "0.1.1")
         self.assertEqual(entry.get("description"), pjson.get("description"))
         self.assertEqual(entry.get("source"), "./plugins/tideframe")
         self.assertIs(entry.get("strict"), False)
         self.assertEqual(entry.get("skills"), ["./skills/tideframe"])
 
+        dynamic_version_re = re.compile(rf"\b{re.escape(str(pjson.get('version', '')))}\b")
         for rel in INNER_MARKDOWN_FILES:
             text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
-            for pattern in FORBIDDEN_VERSION_PATTERNS:
+            for pattern in (*FORBIDDEN_VERSION_PATTERNS, dynamic_version_re):
                 match = pattern.search(text)
                 if match is not None:
                     self.fail(
@@ -251,6 +272,38 @@ class TestTideFrameContracts(unittest.TestCase):
             "--sandbox",
         ):
             self.assertIn(adapter_token, adapter_text)
+
+    def test_domain_gates_and_zero_arbitrary_cutoffs(self) -> None:
+        skill_text = (PLUGIN_ROOT / "skills/tideframe/SKILL.md").read_text(encoding="utf-8")
+        for token in (
+            "Hard Human Authorization Gate",
+            "Independent Read-Only Pre-Approval Blind Audit",
+            "Decompose Compound Requests into Orthogonal Units",
+            "Autonomous Local Domain III Closure",
+            "monotonically narrows",
+        ):
+            self.assertIn(token, skill_text)
+
+        adapter_text = (
+            PLUGIN_ROOT / "skills/tideframe/references/platform-agy.md"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "/grill-me",
+            "/artifact",
+            'TypeName="research"',
+            "Mode B1 — Multiple Approved Orthogonal",
+            "Mode B2 — Interface-First Intra-Unit Sharding",
+        ):
+            self.assertIn(token, adapter_text)
+
+        for rel in INNER_MARKDOWN_FILES:
+            text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
+            for pattern in FORBIDDEN_ARBITRARY_CUTOFF_PATTERNS:
+                match = pattern.search(text)
+                if match is not None:
+                    self.fail(
+                        f"Arbitrary empirical cutoff in {rel}: {match.group(0)!r}"
+                    )
 
 
 if __name__ == "__main__":

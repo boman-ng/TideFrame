@@ -33,17 +33,19 @@ Local-Attestation: L0=ok L1=ok L2=ok
 
 ## 2. Fault-Isolating Preview Composition & Out-of-Tree Watermark
 
-Whenever any `topic/<id>` advances, parks, deletes, or `refs/heads/main` moves forward, Domain III recomposes `refs/heads/preview` deterministically inside an external ephemeral worktree (zero model token cost):
+Whenever any `topic/<id>` advances, parks, deletes, or `refs/heads/main` moves forward — including automatically at the end of a `local-only` Domain II batch — Domain III recomposes `refs/heads/preview` deterministically inside an external ephemeral worktree (zero model token cost):
 
 1. **Deterministic Reset & Ordered Merge**:
-   - Reset `preview` cleanly to `main`: `git checkout -B preview main`.
-   - Enumerate active topics in deterministic sorted order (`git for-each-ref --sort=refname --format='%(refname)' refs/heads/topic/` or `refs/remotes/origin/topic/`).
+   - Provision an ephemeral preview worktree outside `<main_repo>` and reset `preview` cleanly to `main`: `git checkout -B preview main`.
+   - Enumerate active topics in deterministic sorted order (`git for-each-ref --sort=refname --format='%(refname)' refs/heads/topic/` locally, or `refs/remotes/origin/topic/` in CI).
    - For each topic $r$: record `STEP_BASE=$(git rev-parse HEAD)` and attempt `git merge --no-ff --no-edit "${r}"` (optionally followed by a fast compile check).
    - **Fault Isolation**: If merge conflicts or fast build fails, immediately abort/reset (`git merge --abort 2>/dev/null || git reset --hard "${STEP_BASE}"`), record $r$ as `skipped` with diagnostic conflict context, emit an asynchronous conflict-remediation signal for $r$, and continue composing remaining healthy topics so single-unit faults never block global preview delivery.
 2. **Hard Out-of-Tree Manifest Watermark Invariant**:
    - Write the active included/skipped unit inventory to `dist/preview-manifest.json` (untracked build artifact directory or Git Note metadata) — **NEVER stage or commit `preview-manifest.json` into `refs/heads/preview`**.
    - Keeping `preview^{tree}` strictly equal to the pure source tree of `main + included_topics` guarantees `preview^{tree} == candidate^{tree}` during full-set `L4` promotion, enabling zero-retest fast-forward promotion.
    - **Never reverse-merge `refs/heads/preview` into `refs/heads/main`**.
+3. **Local `L3` Attestation & Preview Worktree Reclamation**:
+   - Inside the external preview worktree, run `./scripts/gate l3` (or the repository's native full regression + `Preview Artifact` build fallback), annotate `preview^{tree}` in `refs/notes/tideframe-attestations`, and remove the ephemeral preview worktree while preserving `refs/heads/preview`, the local `Preview Artifact`, and `dist/preview-manifest.json` for human experiential review.
 
 ---
 
