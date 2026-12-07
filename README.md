@@ -38,7 +38,7 @@ python3 -m unittest discover -s tests -v
 
 ### 2. Install or Mount in AGY (Snapshot Copy vs. Live Local SSOT)
 
-Antigravity discovers plugins placed directly under `~/.gemini/config/plugins/` at **higher priority** than external directories registered in `~/.gemini/config/plugins.json` (when two copies share the `"name": "tideframe"`, the higher-priority directory wins and the second is dropped silently). Choose **one** mode:
+Antigravity CLI (`/plugin` and `agy plugin list`) manages plugins placed under `~/.gemini/config/plugins/<plugin-name>`. Choose **one** mode:
 
 - **Option A — Snapshot Install (`agy plugin install`)**:
   Copies a point-in-time snapshot into `~/.gemini/config/plugins/tideframe`:
@@ -50,24 +50,16 @@ Antigravity discovers plugins placed directly under `~/.gemini/config/plugins/` 
 
   Re-run `agy plugin install ./plugins/tideframe` whenever you want to publish local repository updates into your active AGY profile.
 
-- **Option B — Live Local SSOT Mount (`~/.gemini/config/plugins.json`)**:
-  Mounts `~/TideFrame/plugins` directly so committed repository changes take effect live without re-copying:
-  1. Remove (or move outside `~/.gemini/config/plugins/`) any existing snapshot directory at `~/.gemini/config/plugins/tideframe` (and any retired plugin copies you no longer want active) to prevent dual-copy shadowing.
-  2. Register `~/TideFrame/plugins` in `~/.gemini/config/plugins.json`:
+- **Option B — Live Local SSOT Symlink (`~/.gemini/config/plugins/tideframe`)**:
+  Links `plugins/tideframe` directly into `~/.gemini/config/plugins/` so committed repository changes take effect live across new turns and remain visible to `/plugin` and `agy plugin list` (unlike `~/.gemini/config/plugins.json`, which does not expand `~/` in global configs and is omitted by `agy plugin list`):
 
-     ```json
-     {
-       "entries": [
-         { "path": "~/TideFrame/plugins" }
-       ]
-     }
-     ```
+  ```bash
+  rm -rf ~/.gemini/config/plugins/tideframe
+  ln -s "$PWD/plugins/tideframe" ~/.gemini/config/plugins/tideframe
+  agy plugin list --json
+  ```
 
-  3. Verify the resolved live path points to `~/TideFrame/plugins/tideframe`:
-
-     ```bash
-     agy plugin list --json
-     ```
+  *(If migrating from an older conflicting always-on rule plugin such as `addressing-swarm`, disable it via `agy plugin disable addressing-swarm`.)*
 
 ## Adding a New Plugin
 
