@@ -7,13 +7,13 @@
   },
   "plugins": [
     {
-      "name": "addressing-swarm",
+      "name": "tideframe",
       "version": "0.1.0",
-      "description": "Portable AI-Native Software Factory cadence: /grill-me framing ablation & alignment, dynamic-commit planning (uncoupled wide parallelism, conditional Wave 0), blind independent MIT Axiomatic & Reuse-First plan auditing, human approval gate, and 5-role single-writer multi-agent execution with Three-Tier Verification, a single Merge Queue + Tier 1/3 Integrator, an on-demand Navigator, and a Two-Pillar Final Gate with Evidence Report.",
-      "source": "./plugins/addressing-swarm",
+      "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (main / preview / topic/*), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel.",
+      "source": "./plugins/tideframe",
       "strict": false,
       "skills": [
-        "./skills/addressing-swarm"
+        "./skills/tideframe"
       ]
     }
   ]

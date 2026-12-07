@@ -1,0 +1,22 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tideframe",
+  "displayName": "TideFrame",
+  "version": "0.1.0",
+  "author": "Boman Ng",
+  "repository": "https://github.com/boman-ng/TideFrame",
+  "license": "MIT",
+  "keywords": [
+    "ai-native",
+    "git-dag",
+    "rising-ebbing",
+    "worktree",
+    "verification"
+  ],
+  "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (main / preview / topic/*), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel.",
+  "suggestedPrompts": [
+    "Synthesize a Rising unit onto an isolated topic/<id> worktree with L0-L2 inline verification for:",
+    "Recompose the fault-isolating preview channel or promote L3-attested topic/* units to main.",
+    "Run a Cold-Zone Ebbing compaction scan excluding active topic/* hot files and apply monotonic entropy reductions."
+  ]
+}
