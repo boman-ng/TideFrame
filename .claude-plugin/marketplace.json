@@ -8,12 +8,14 @@
   "plugins": [
     {
       "name": "tideframe",
-      "version": "0.1.1",
-      "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (main / preview / topic/*), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel.",
+      "version": "0.2.0",
+      "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion, Ebbing cold-zone compaction, and Promote governance across three clock-aligned skills, tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective verification.",
       "source": "./plugins/tideframe",
       "strict": false,
       "skills": [
-        "./skills/tideframe"
+        "./skills/rising",
+        "./skills/ebbing",
+        "./skills/promote"
       ]
     }
   ]

@@ -11,19 +11,34 @@ TideFrame/
 ├── .github/workflows/
 │   └── validate.yml          # Automated static, schema, and contract CI
 ├── plugins/
-│   └── tideframe/            # Self-contained plugin bundle (plugin.json + rules/ + skills/)
+│   └── tideframe/            # Self-contained pure-Markdown plugin bundle
+│       ├── plugin.json       # SemVer Manifest SSOT
+│       ├── README.md         # Version-free architecture & porting guide
+│       ├── rules/AGENTS.md   # Always-on invariants + 3-skill intent router
+│       ├── references/       # Plugin-root shared SSOT (synthesis-kernel, git-channels-and-gates, platform-agy)
+│       └── skills/           # Three clock-aligned skills: rising, ebbing, promote
 ├── scripts/
 │   └── validate.py           # Zero-dependency repo-wide validator (Python 3 stdlib)
 └── tests/
     ├── test_validate.py      # Hermetic contract tests for scripts/validate.py
-    └── test_tideframe.py     # Architectural & zero-leakage contract tests for tideframe
+    └── test_tideframe.py     # Architectural, zero-leakage & zero-cutoff contract tests
 ```
 
 ## Plugin Catalog
 
-| Plugin | Version | Description | Path |
-| --- | --- | --- | --- |
-| `tideframe` | `0.1.1` | Dual-phase AI-Native software evolution framework pairing Rising capability expansion with Ebbing structural compaction across four event-decoupled domains, three-tier Git channels (`main` / `preview` / `topic/*`), L0-L4 content-addressed tree-hash verification, and a compute-proportional synthesis micro-kernel. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| Plugin | Version | Skills | Description | Path |
+| --- | --- | --- | --- | --- |
+| `tideframe` | `0.2.0` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework pairing Rising capability expansion, Ebbing cold-zone compaction, and Promote governance across three clock-aligned skills, `tide/*` Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective verification. | [plugins/tideframe](./plugins/tideframe/README.md) |
+
+## Migrating from `0.1.x` to `0.2.0`
+
+- **Skill Split**: Replace `/tideframe:tideframe` with the three clock-aligned skills: `/tideframe:rising` (forward delivery & hotfixes), `/tideframe:ebbing` (cold-zone structural compaction), and `/tideframe:promote` (preview adjudication, `L4` promotion, and branch lifecycle). Natural-language requests continue auto-routing through `rules/AGENTS.md`.
+- **Git Branch Namespace**: Active work units move from `topic/<id>` / `topic/ebbing-<id>` / `topic/hotfix-<id>` to `tide/rising/<id>`, `tide/ebbing/<id>`, and `tide/hotfix/<id>`. Intra-unit shards isolate under `tide/shards/<phase>/<id>-shard-<k>`, and suspended/forensic refs preserve phase under `tide/parked/<phase>/<id>` and `tide/quarantine/<phase>/<id>`. Rename any in-flight `0.1.x` branches before recomposing `preview`:
+  ```bash
+  git branch -m topic/<id> tide/rising/<id>
+  git branch -m topic/hotfix-<id> tide/hotfix/<id>
+  git branch -m topic/ebbing-<id> tide/ebbing/<id>
+  ```
 
 ## Using TideFrame with Google Antigravity (AGY)
 
