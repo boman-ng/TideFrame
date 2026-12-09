@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SEMVER_RE = re.compile(
@@ -365,8 +365,19 @@ def validate_plugin_logo(
         errors.append(f"{label} file '{value}' does not exist")
 
 
-def validate_markdown_links(md_path: Path, repo_root: Path, errors: list[str]) -> None:
+def validate_markdown_links(
+    md_path: Path,
+    repo_root: Path,
+    errors: list[str],
+    boundary_root: Path | None = None,
+) -> None:
+    """Validate inline relative Markdown links in md_path against boundary_root.
+
+    Percent-encoded link targets (for example '%20') are unquoted before path resolution.
+    Reference-style '[id]: path' links and '#fragment' anchors are intentionally out of scope.
+    """
     repo_resolved = repo_root.resolve()
+    boundary_resolved = (boundary_root if boundary_root is not None else repo_root).resolve()
     rel_md = md_path.relative_to(repo_root)
     text = md_path.read_text(encoding="utf-8")
     in_fence = False
@@ -402,12 +413,24 @@ def validate_markdown_links(md_path: Path, repo_root: Path, errors: list[str]) -
             if lower.startswith(("http://", "https://", "mailto:")) or raw_target.startswith("#"):
                 continue
 
-            path_part = raw_target.split("#", 1)[0]
+            path_part = unquote(raw_target.split("#", 1)[0])
             if not path_part:
                 continue
             resolved = (md_path.parent / path_part).resolve()
-            if not resolved.is_relative_to(repo_resolved):
-                errors.append(f"{rel_md}:{lineno}: link '{raw_target}' escapes repository root")
+            if not resolved.is_relative_to(boundary_resolved):
+                if boundary_resolved == repo_resolved:
+                    errors.append(
+                        f"{rel_md}:{lineno}: link '{raw_target}' escapes repository root"
+                    )
+                else:
+                    boundary_label = (
+                        boundary_resolved.relative_to(repo_resolved)
+                        if boundary_resolved.is_relative_to(repo_resolved)
+                        else boundary_resolved
+                    )
+                    errors.append(
+                        f"{rel_md}:{lineno}: link '{raw_target}' escapes boundary '{boundary_label}'"
+                    )
                 continue
             if not resolved.exists():
                 errors.append(f"{rel_md}:{lineno}: broken relative link '{raw_target}'")
@@ -1022,10 +1045,23 @@ def validate_repo(repo_root: Path, require_agy: bool = False) -> tuple[list[str]
 
     root_readme = repo_root / "README.md"
     if root_readme.is_file():
-        validate_markdown_links(root_readme, repo_root, errors)
-    for md_file in sorted(plugins_dir.rglob("*.md")):
-        if md_file.is_file():
-            validate_markdown_links(md_file, repo_root, errors)
+        validate_markdown_links(root_readme, repo_root, errors, boundary_root=repo_root)
+    docs_dir = repo_root / "docs"
+    if docs_dir.is_dir():
+        for md_file in sorted(docs_dir.rglob("*.md")):
+            if md_file.is_file():
+                validate_markdown_links(md_file, repo_root, errors, boundary_root=repo_root)
+    for entry in sorted(plugins_dir.iterdir()):
+        if entry.name.startswith(".") or not entry.is_dir():
+            continue
+        plugin_resolved = entry.resolve()
+        if not plugin_resolved.is_relative_to(plugins_resolved):
+            continue
+        for md_file in sorted(entry.rglob("*.md")):
+            if md_file.is_file():
+                validate_markdown_links(
+                    md_file, repo_root, errors, boundary_root=plugin_resolved
+                )
 
     validate_host_path_leaks(repo_root, errors)
     validate_agy_plugins(validated_plugin_dirs, repo_root, require_agy, errors, infos)

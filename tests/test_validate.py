@@ -600,6 +600,77 @@ class TestValidateRepo(unittest.TestCase):
             res = run_validator(root, path_env="")
             self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_docs_markdown_links_valid_and_broken(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            write_fixture_repo(root, with_plugin=True)
+            docs_dir = root / "docs"
+            profiles_dir = docs_dir / "profiles"
+            profiles_dir.mkdir(parents=True, exist_ok=True)
+            (docs_dir / "PHILOSOPHY.md").write_text(
+                "# Philosophy\n\nSee [Priors](./profiles/priors.md) and [README](../README.md).\n",
+                encoding="utf-8",
+            )
+            (profiles_dir / "priors.md").write_text(
+                "# Priors\n\nSee [Philosophy](../PHILOSOPHY.md#glossary).\n",
+                encoding="utf-8",
+            )
+
+            res_ok = run_validator(root, path_env="")
+            self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
+
+            (profiles_dir / "priors.md").write_text(
+                "# Priors\n\nSee [Missing](../DOES_NOT_EXIST.md).\n",
+                encoding="utf-8",
+            )
+            res_bad = run_validator(root, path_env="")
+            self.assertNotEqual(res_bad.returncode, 0)
+            self.assertIn("broken relative link", res_bad.stderr)
+            self.assertIn("docs/profiles/priors.md", res_bad.stderr)
+
+    def test_plugin_markdown_link_escaping_plugin_boundary_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            write_fixture_repo(root, with_plugin=True)
+            docs_dir = root / "docs"
+            docs_dir.mkdir(parents=True, exist_ok=True)
+            (docs_dir / "PHILOSOPHY.md").write_text("# Philosophy\n", encoding="utf-8")
+
+            # Target exists in the repository, but lies outside plugins/sample-plugin/.
+            rules_dir = root / "plugins" / "sample-plugin" / "rules"
+            rules_dir.mkdir(parents=True, exist_ok=True)
+            (rules_dir / "AGENTS.md").write_text(
+                "# Rules\n\nSee [Philosophy](../../../docs/PHILOSOPHY.md).\n",
+                encoding="utf-8",
+            )
+
+            res = run_validator(root, path_env="")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("escapes boundary 'plugins/sample-plugin'", res.stderr)
+
+    def test_percent_encoded_markdown_link_unquotes_and_resolves(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            write_fixture_repo(root, with_plugin=True)
+            docs_dir = root / "docs"
+            docs_dir.mkdir(parents=True, exist_ok=True)
+            (docs_dir / "my doc.md").write_text("# My Doc\n", encoding="utf-8")
+            (docs_dir / "index.md").write_text(
+                "# Index\n\nSee [My Doc](./my%20doc.md#overview).\n",
+                encoding="utf-8",
+            )
+
+            res_ok = run_validator(root, path_env="")
+            self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
+
+            (docs_dir / "index.md").write_text(
+                "# Index\n\nSee [Missing](./missing%20doc.md).\n",
+                encoding="utf-8",
+            )
+            res_bad = run_validator(root, path_env="")
+            self.assertNotEqual(res_bad.returncode, 0)
+            self.assertIn("broken relative link", res_bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
