@@ -30,7 +30,6 @@ TideFrame/
 │   └── validate.py                    # Zero-dependency repo-wide validator (Python 3 stdlib)
 └── tests/
     ├── test_validate.py               # Hermetic contract tests for scripts/validate.py
-    ├── test_docs.py                   # Contract guards for docs/PHILOSOPHY.md & greenfield priors
     └── test_tideframe.py              # Architectural, zero-leakage & protocol-identifier guards
 ```
 
