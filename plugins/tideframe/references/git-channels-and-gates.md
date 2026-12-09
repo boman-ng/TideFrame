@@ -1,6 +1,6 @@
 # Git Channels, Tree-Hash Attestations & L0–L4 Gates
 
-Git-native infrastructure contract shared by [rising](../skills/rising/SKILL.md), [ebbing](../skills/ebbing/SKILL.md), [promote](../skills/promote/SKILL.md), and [synthesis-kernel.md](./synthesis-kernel.md). Zero external state databases or custom coordination ledgers are used.
+Git-native infrastructure contract shared by [rising](../skills/rising/SKILL.md), [ebbing](../skills/ebbing/SKILL.md), [promote](../skills/promote/SKILL.md), [verification-axioms.md](./verification-axioms.md), and [synthesis-kernel.md](./synthesis-kernel.md). Zero external state databases or custom coordination ledgers are used.
 
 ---
 
@@ -54,11 +54,14 @@ Whenever any composable `tide/{rising,ebbing,hotfix}/*` unit advances, parks, de
    - If a unit declares `Depends-On: tide/<phase>/<parent>` and that parent is missing, cyclic, or `skipped`, immediately mark the dependent unit `skipped` with diagnostic context without attempting a broken merge.
    - For each remaining unit $r$: record `STEP_BASE=$(git rev-parse HEAD)` and attempt `git merge --no-ff --no-edit "${r}"` (optionally followed by a fast compile check).
    - If merge conflicts or fast compile fails, immediately abort/reset (`git merge --abort 2>/dev/null || git reset --hard "${STEP_BASE}"`), record $r$ (and any downstream dependents) as `skipped` with diagnostic conflict context, and continue composing remaining healthy units so single-unit faults never block global preview delivery.
-3. **Hard Out-of-Tree Manifest Watermark Invariant**:
+3. **Shared-Contract Fingerprint Check (Semantic Compatibility Guard)**:
+   - A clean textual Git merge across concurrent `tide/*` units does not guarantee semantic compatibility when one unit alters a shared interface, schema, wire type, or configuration contract while another unit consumes or assumes the previous contract.
+   - Before writing `preview-manifest.json` and finalizing `L3`, compute the set of shared contract files (public interfaces, schemas, manifests, config specs) modified by any included unit. Whenever two or more concurrently composed units touch a shared contract or its direct consumer surface, trigger full consumer `L3` interaction verification (and mark any incompatible consumer unit `skipped` with diagnostic context rather than shipping a semantically broken `preview`).
+4. **Hard Out-of-Tree Manifest Watermark Invariant**:
    - Write the active unit inventory (`included`, `skipped`, `quarantined`, per-unit `depends_on` DAG, `preview_sha`, `tree_sha`, `l3_gates`, and `artifact` metadata) to a persistent out-of-tree `dist/preview-manifest.json` outside the ephemeral worktree — **NEVER stage or commit `preview-manifest.json` into `refs/heads/preview`**.
    - Keeping `preview^{tree}` strictly equal to the pure source tree of `main + included_units` guarantees `preview^{tree} == candidate^{tree}` during full-set `L4` promotion, enabling zero-retest `--ff-only` promotion.
    - **Never reverse-merge `refs/heads/preview` into `refs/heads/main`**.
-4. **Local `L3` Attestation & Preview Worktree Reclamation**:
+5. **Local `L3` Attestation & Preview Worktree Reclamation**:
    - Inside the external preview worktree, run `./scripts/gate l3` (or the repository's native full regression + `Preview Artifact` build fallback), persist `refs/heads/preview` and the `<TREE_SHA>` note in `refs/notes/tideframe-attestations`, copy the runnable `Preview Artifact` and `dist/preview-manifest.json` to persistent out-of-tree paths, and reclaim the ephemeral preview worktree on both pass and fail.
 
 ---

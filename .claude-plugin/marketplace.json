@@ -8,8 +8,8 @@
   "plugins": [
     {
       "name": "tideframe",
-      "version": "0.2.0",
-      "description": "Dual-phase AI-Native software evolution framework pairing Rising capability expansion, Ebbing cold-zone compaction, and Promote governance across three clock-aligned skills, tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective verification.",
+      "version": "0.3.0",
+      "description": "Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof.",
       "source": "./plugins/tideframe",
       "strict": false,
       "skills": [

@@ -14,20 +14,21 @@ description: >-
 # TideFrame Promote — Preview Adjudication & L4 Release Governance
 
 Platform-agnostic Domain III/IV governance workflow for `refs/heads/preview`, `refs/heads/main`, and `refs/heads/tide/*` lifecycles. Load shared references on demand (one hop deep):
-- Git channels, topological preview composition, `<TREE_SHA>` attestations & `L4` gates: [git-channels-and-gates.md](../../references/git-channels-and-gates.md)
+- Cross-domain verification axioms (Five-Rung Evidence Ladder, zero-trust proof, fail-closed release safety): [verification-axioms.md](../../references/verification-axioms.md)
+- Git channels, topological preview composition, shared-contract `L3` check, `<TREE_SHA>` attestations & `L4` gates: [git-channels-and-gates.md](../../references/git-channels-and-gates.md)
 - Active host runtime adapter (swap to port): [host-adapter](../../references/platform-agy.md)
 
 ---
 
 ## Step 1 — Objective Inventory & Attestation Inspection
 
-Before mutating any branch ref, directly inspect objective repository state:
+Before mutating any branch ref, directly inspect objective repository state (Rung 4–5 evidence only per [verification-axioms.md](../../references/verification-axioms.md)):
 
 1. Enumerate active composable units (`refs/heads/tide/rising/`, `refs/heads/tide/ebbing/`, `refs/heads/tide/hotfix/`), parked units (`refs/heads/tide/parked/`), and quarantined snapshots (`refs/heads/tide/quarantine/`) using explicit POSIX-safe `git for-each-ref` prefixes.
-2. Read out-of-tree `dist/preview-manifest.json` (if present) alongside `Depends-On:` trailers on active unit heads to verify `included`, `skipped`, `quarantined`, and dependency relationships.
+2. Read out-of-tree `dist/preview-manifest.json` (if present) alongside `Depends-On:` trailers on active unit heads to verify `included`, `skipped`, `quarantined`, shared-contract compatibility status, and dependency relationships.
 3. Verify the `L3` attestation on `preview^{tree}`:
    - Assert `test "$(git cat-file -t "${PREVIEW_TREE}")" = "tree"`.
-   - Read `refs/notes/tideframe-attestations` for `${PREVIEW_TREE}` and transparently surface `state`, `tier` (`preview` vs `release`), and `gates` coverage to the human so `L4` approval is never granted under an incomplete gate illusion.
+   - Read `refs/notes/tideframe-attestations` for `${PREVIEW_TREE}` and transparently surface `state`, `tier` (`preview` vs. `release`), and `gates` coverage to the human so `L4` approval is never granted under an incomplete gate illusion.
 
 ---
 
@@ -52,7 +53,7 @@ Before mutating any branch ref, directly inspect objective repository state:
 
 ### B. Selective Subset `L4` Promotion (Zero `revert` Pollution)
 1. Compute the minimal `Depends-On:` transitive closure of the approved subset.
-2. Assemble only that subset onto `refs/heads/main` inside a clean external `candidate` worktree, delegate one `L3` verification pass (per the active host adapter), write the verified `tree` attestation onto `candidate^{tree}` (asserting `cat-file -t == tree`), and advance `refs/heads/main` via `git merge --ff-only`.
+2. Assemble only that subset onto `refs/heads/main` inside a clean external `candidate` worktree, delegate one `L3` verification pass (including shared-contract consumer verification per [git-channels-and-gates.md](../../references/git-channels-and-gates.md) and the active host adapter), write the verified `tree` attestation onto `candidate^{tree}` (asserting `cat-file -t == tree`), and advance `refs/heads/main` via `git merge --ff-only`.
 3. Delete promoted (and any explicitly discarded) `refs/heads/tide/<phase>/<id>` refs, trigger the cold `Production Artifact` build on `main`, and recompose `refs/heads/preview` over `new main + remaining active tide/*`.
 
 ### C. Lossless Park, Resume & Discard
@@ -67,5 +68,5 @@ Before mutating any branch ref, directly inspect objective repository state:
 
 Whenever `refs/heads/main` promotion clears active hot refs (shrinking or emptying `ExcludedHotZone`):
 
-1. Optionally perform a lightweight read-only scan of recently promoted changes and `refs/heads/tide/quarantine/*` history for clear cold-zone compaction opportunities (recurring defect classes ready to sink into `L0` guards, retired compatibility shims, or newly dead symbols).
+1. Optionally perform a lightweight read-only scan of recently promoted changes and `refs/heads/tide/quarantine/*` history for clear cold-zone compaction opportunities (recurring defect classes ready to sink into `L0` guards and delete redundant prose reminders, retired compatibility shims, or newly dead symbols).
 2. Present a concise, read-only candidate list so the human can choose whether to invoke `ebbing` next — never start `ebbing` mutations automatically during `promote`.

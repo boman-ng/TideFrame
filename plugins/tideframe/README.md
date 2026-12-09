@@ -1,25 +1,25 @@
 # TideFrame (`tideframe`)
 
-Dual-phase **AI-Native Software Evolution** plugin pairing **Rising** capability expansion, **Ebbing** cold-zone structural compaction, and **Promote** release governance over a content-addressed Git DAG — cleanly separated into a **100% host-agnostic Portable Core** and a **thin Google Antigravity (AGY) Runtime Adapter**.
+Dual-phase **AI-Native Software Evolution** plugin combining **Cognitive Addressing**, **Axiomatic Verification**, **Rising** capability expansion, **Ebbing** cold-zone structural compaction, and **Promote** release governance over a content-addressed Git DAG — separated cleanly into a **100% host-agnostic Portable Core** and a **thin Google Antigravity (AGY) Runtime Adapter**.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    subgraph D1["Domain I: Intent & Routing (rising | ebbing)"]
-        IN_H["Human Intent / Experiential Feedback"] --> ROUTE["Invariants vs Heuristics\nRoot-Cause Sweep & Unit Split"]
-        IN_E["Cold-Zone Entropy Telemetry"] --> ROUTE
-        ROUTE --> AUDIT["Independent Read-Only Blind Audit\n+ Hard Human Authorization Gate"]
+    subgraph D1["Domain I: Cognitive Addressing & Axiomatic Verification (rising | ebbing)"]
+        IN_H["Human Intent / Experiential Feedback"] --> ADDR["cognitive-addressing.md\nCynefin | Primary-Source Probe\nRelational Skeleton | Semantic Pointers"]
+        IN_E["Cold-Zone Entropy Telemetry"] --> ADDR
+        ADDR --> AXIOM["verification-axioms.md\nSteelman+Falsify | Ablate ⊥ Harden\nReuse Ladder | One-Way vs Two-Way Gate"]
     end
 
-    subgraph D2["Domain II: Elastic Synthesis & Liveness-Safe Repair"]
-        AUDIT --> KERNEL["Isomorphic Synthesis Micro-Kernel\nExternal Worktrees | tide/shards/* | Signal-Only"]
+    subgraph D2["Domain II: Elastic Synthesis & Double-Loop Circuit Breaker"]
+        AXIOM --> KERNEL["synthesis-kernel.md\nExternal Worktrees | tide/shards/*\nSingle-Loop Repair vs Double-Loop Quarantine"]
         KERNEL --> GATES_LOCAL["Convergence-Driven Left-Shift Gates\nL0 Static -> L1 Impacted -> L2 Probe"]
     end
 
-    subgraph D3["Domain III: Fault-Isolating Preview & Batch Attestation"]
+    subgraph D3["Domain III: Fault-Isolating Preview & Shared-Contract Attestation"]
         GATES_LOCAL --> UNITS["tide/{rising,ebbing,hotfix}/<id>"]
-        UNITS --> PREVIEW["Ephemeral refs/heads/preview\nTopological Depends-On Merge (Out-of-Tree Manifest)"]
+        UNITS --> PREVIEW["Ephemeral refs/heads/preview\nTopological Depends-On + Shared-Contract L3"]
         PREVIEW --> ART_P["Preview Artifact Delivery"]
         PREVIEW --> L3["L3 Full Suite & Gate Scope\nDirect <TREE_SHA> Attestation"]
     end
@@ -36,32 +36,39 @@ flowchart TB
 
 | Skill | Slash Command | Engineering Clock & Responsibility |
 | :--- | :--- | :--- |
-| **`rising`** | `/tideframe:rising` | Forward delivery (`tide/rising/*`, `tide/hotfix/*`): Domain I alignment, root-cause generalization, baseline freshness check, blind audit, Domain II synthesis, and local Domain III preview closure. |
-| **`ebbing`** | `/tideframe:ebbing` | Cold-zone compaction (`tide/ebbing/*`): union-of-active-refs hot-zone exclusion (including `tide/shards/*`), four monotonic entropy-reduction criteria, zero-gain discard closure, and headless sandbox schedules. |
+| **`rising`** | `/tideframe:rising` | Forward delivery (`tide/rising/*`, `tide/hotfix/*`): Cynefin triage, primary-source probing, Relational Skeleton & Semantic Pointers, `Steelman + Falsify`, `Ablate ⊥ Harden`, reversibility-proportional audit, Domain II synthesis, and local Domain III preview closure. |
+| **`ebbing`** | `/tideframe:ebbing` | Cold-zone compaction (`tide/ebbing/*`): union-of-active-refs hot-zone exclusion (including `tide/shards/*`), characterization-first safety, conservative static/dynamic reachability, four monotonic entropy-reduction criteria (with structural-fix-deletes-prose), zero-gain discard closure, and headless sandbox schedules. |
 | **`promote`** | `/tideframe:promote` | Release governance (`preview`, `main`, `tide/*`): `preview-manifest.json` & `<TREE_SHA>` (`tier`/`gates`) inspection, full/subset `L4` `--ff-only` promotion, lossless `tide/parked/<phase>/<id>` & discard transitions, and post-L4 cold-zone triage. |
 
-## Orthogonal Architectural Invariants
+## Core Architectural Invariants
 
-1. **Teleological Separation**: Input contracts strictly separate non-negotiable **Invariants** (external behavioral contracts, UX predicates, security/performance envelopes) from replaceable **Heuristics** (internal module splits or algorithm choices).
-2. **Experiential Governance**: Human bandwidth concentrates on upstream intent boundaries and downstream `Preview Artifact` adjudication, while deterministic `L0`–`L4` machine gates own correctness and regression safety.
-3. **Git-Native State Isomorphism**: Zero external coordination databases; all lifecycle state maps onto standard Git refs (`refs/heads/{main,preview}`, `refs/heads/tide/{rising,ebbing,hotfix}/<id>`, `refs/heads/tide/shards/<phase>/<id>-shard-<k>`, `refs/heads/tide/{parked,quarantine}/<phase>/<id>`), Commit Trailers (`Unit-ID`, `Phase`, `Local-Attestation`, `Depends-On`), and content-addressed `L3` `tree` attestations (`refs/notes/tideframe-attestations`).
-4. **Compute-Proportional Elasticity & Zero-Trust Verification**: Execution topology scales without arbitrary empirical cutoffs; delegated workers emit Coordinator-defined objective signals verified directly against Git and gate ground truth rather than raw subjective transcripts.
+1. **Cognitive Addressing & Falsifiable Intent**: Triage with Cynefin, probe raw primary sources silently before asking humans (empirical-settleable questions resolved by agent; human-preference decisions presented one at a time), compress problems into a 4-slot Relational Skeleton + Semantic Pointers with explicit Alignable Differences, and lock external **Invariants** separately from replaceable **Heuristics**.
+2. **Axiomatic Independence, `Ablate ⊥ Harden` & Reuse-First**: Partition work cleanly across independent lifecycles, subtract accidental complexity (`Ablate`), add missing isolation or fault barriers (`Harden`), and follow the Four-Rung Reuse-First Ladder (repo SSOT $\rightarrow$ platform/stdlib native $\rightarrow$ mature library for complex primitives $\rightarrow$ minimal custom code).
+3. **Zero-Trust Verification & Five-Rung Evidence Ladder**: Name an External Objective Oracle in Domain I; exercise external ports with real lightweight doubles; block unauthorized test assertion weakening; verify Git refs, diffs, and `L0`–`L4` gate outputs directly (never raw transcripts); require Rung 4–5 executed evidence for execution and arbitration claims.
+4. **Reversibility-Proportional Safety & Git-Native Stigmergy**: Match review ceremony to blast radius (One-Way Door mandatory read-only blind audit + negative fault bounds vs. Two-Way Door inline control-plane check); map all state onto native Git refs (`main`, `preview`, `tide/{rising,ebbing,hotfix,shards,parked,quarantine}/*`), Commit Trailers, and `<TREE_SHA>` attestations; default strictly to `local-only`.
 
-## Hexagonal Portability (`Portable Core` ⊥ `Thin Runtime Adapter`)
+## Hexagonal Portability (`Portable Core` ⊥ `Thin Host Adapter`)
 
-- **Portable Core (`0%` host lock-in)**:
+This self-contained 11-file pure-Markdown/JSON bundle splits cleanly across **4 Portable Core references + 1 Thin Host Adapter**:
+
+- **Portable Core (`0%` host lock-in — 8 files)**:
   - [rules/AGENTS.md](./rules/AGENTS.md) — Compact always-on invariants and 3-skill intent router.
   - [skills/rising/SKILL.md](./skills/rising/SKILL.md) — Rising & Hotfix forward-delivery workflow.
   - [skills/ebbing/SKILL.md](./skills/ebbing/SKILL.md) — Cold-zone compaction engine and hot-zone exclusion.
   - [skills/promote/SKILL.md](./skills/promote/SKILL.md) — Preview adjudication, `L4` promotion, and lifecycle governance.
-  - [references/synthesis-kernel.md](./references/synthesis-kernel.md) — Isomorphic Domain II worktree, liveness-safe convergence, quarantine, sharding, and zero-trust signal contract.
-  - [references/git-channels-and-gates.md](./references/git-channels-and-gates.md) — `tide/*` channels, topological `Depends-On` preview composition, out-of-tree `dist/preview-manifest.json`, direct `tree` attestations (`tier=` / `gates=`), `L0`–`L4` gate contract, and reference CI workflows.
-- **Thin Host Adapter**:
+  - [references/cognitive-addressing.md](./references/cognitive-addressing.md) — Domain I engine: Cynefin triage, primary-source probing, Relational Skeleton, Semantic Pointer routing, Alignable Differences, and Clean Handoff contract.
+  - [references/verification-axioms.md](./references/verification-axioms.md) — Cross-domain immune system: 4 verification axes, `Steelman + Falsify`, `Ablate ⊥ Harden`, Four-Rung Reuse-First Ladder, Five-Rung Evidence Ladder, One-Way vs. Two-Way Doors, and structural-fix-deletes-prose.
+  - [references/synthesis-kernel.md](./references/synthesis-kernel.md) — Domain II micro-kernel: external worktree isolation, Single-Loop (`Rebutting Defeater`) repair vs. Double-Loop (`Undercutting Defeater`) quarantine, `tide/shards/*`, and anti-oracle-gaming zero-trust verification.
+  - [references/git-channels-and-gates.md](./references/git-channels-and-gates.md) — Domain III–IV infrastructure: `tide/*` channels, topological `Depends-On` preview composition, shared-contract `L3` fingerprint check, out-of-tree `dist/preview-manifest.json`, direct `tree` attestations (`tier=` / `gates=`), `L0`–`L4` gates, and reference CI workflows.
+- **Thin Host Adapter (1 file)**:
   - [references/platform-agy.md](./references/platform-agy.md) — Binds default skill-authorized `swarm`, strict control-plane Coordinator, native-first dynamic & cross-family clean-room arbitration, liveness watchdogs, and scheduled `automation` sidecars onto Google Antigravity.
+- **Bundle Metadata & Docs (2 files)**:
+  - [plugin.json](./plugin.json) — Single Source of Truth plugin manifest.
+  - [README.md](./README.md) — This architecture and portability guide.
 
 ### Porting to Another Agent Runtime (Claude Code / Codex / LangGraph)
 
-1. Copy `rules/AGENTS.md`, `skills/{rising,ebbing,promote}/SKILL.md`, `references/synthesis-kernel.md`, and `references/git-channels-and-gates.md` verbatim — zero edits required in Portable Core.
+1. Copy all 8 Portable Core files (`rules/AGENTS.md`, `skills/{rising,ebbing,promote}/SKILL.md`, `references/cognitive-addressing.md`, `references/verification-axioms.md`, `references/synthesis-kernel.md`, and `references/git-channels-and-gates.md`) verbatim — zero edits required.
 2. Replace `references/platform-agy.md` with `references/platform-<host>.md` binding external worktree isolation, `tide/shards/*` fan-out, model routing, and idle Ebbing scheduling onto host primitives.
 3. Update the single host-adapter link `[host-adapter](../../references/platform-<host>.md)` in `skills/{rising,ebbing,promote}/SKILL.md`.
 

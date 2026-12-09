@@ -7,28 +7,50 @@ Modular AI-Native software evolution plugin repository built for cross-runtime p
 ```text
 TideFrame/
 ├── .claude-plugin/
-│   └── marketplace.json      # Plugin catalog manifest (Manifest SSOT mirror)
+│   └── marketplace.json               # Plugin catalog manifest (Manifest SSOT mirror)
 ├── .github/workflows/
-│   └── validate.yml          # Automated static, schema, and contract CI
+│   └── validate.yml                   # Automated static, schema, and contract CI
+├── docs/
+│   ├── PHILOSOPHY.md                  # Constitutional ASD-STE100 philosophy & invariants
+│   └── profiles/
+│       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
 ├── plugins/
-│   └── tideframe/            # Self-contained pure-Markdown plugin bundle
-│       ├── plugin.json       # SemVer Manifest SSOT
-│       ├── README.md         # Version-free architecture & porting guide
-│       ├── rules/AGENTS.md   # Always-on invariants + 3-skill intent router
-│       ├── references/       # Plugin-root shared SSOT (synthesis-kernel, git-channels-and-gates, platform-agy)
-│       └── skills/           # Three clock-aligned skills: rising, ebbing, promote
+│   └── tideframe/                     # Self-contained 11-file pure-Markdown/JSON plugin bundle
+│       ├── plugin.json                # SemVer Manifest SSOT (0.3.0)
+│       ├── README.md                  # Version-free architecture & porting guide
+│       ├── rules/AGENTS.md            # Always-on invariants + 3-skill intent router
+│       ├── references/                # 4 Portable Core references + 1 Thin Host Adapter:
+│       │   ├── cognitive-addressing.md
+│       │   ├── verification-axioms.md
+│       │   ├── synthesis-kernel.md
+│       │   ├── git-channels-and-gates.md
+│       │   └── platform-agy.md
+│       └── skills/                    # Three clock-aligned skills: rising, ebbing, promote
 ├── scripts/
-│   └── validate.py           # Zero-dependency repo-wide validator (Python 3 stdlib)
+│   └── validate.py                    # Zero-dependency repo-wide validator (Python 3 stdlib)
 └── tests/
-    ├── test_validate.py      # Hermetic contract tests for scripts/validate.py
-    └── test_tideframe.py     # Architectural, zero-leakage & zero-cutoff contract tests
+    ├── test_validate.py               # Hermetic contract tests for scripts/validate.py
+    ├── test_docs.py                   # Contract guards for docs/PHILOSOPHY.md & greenfield priors
+    └── test_tideframe.py              # Architectural, zero-leakage & protocol-identifier guards
 ```
 
 ## Plugin Catalog
 
 | Plugin | Version | Skills | Description | Path |
 | --- | --- | --- | --- | --- |
-| `tideframe` | `0.2.0` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework pairing Rising capability expansion, Ebbing cold-zone compaction, and Promote governance across three clock-aligned skills, `tide/*` Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective verification. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| `tideframe` | `0.3.0` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
+
+## Philosophy & External Engineering Priors
+
+- **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Controlled-terminology constitutional charter defining TideFrame's origin pillars, seven self-evolution invariants, and six external-engineering invariants (zero runtime context tax on target projects).
+- **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
+
+## Migrating from `0.2.x` to `0.3.0`
+
+- **Domain I Cognitive Addressing & Cross-Domain Axioms**: `plugins/tideframe` expands from 9 to 11 self-contained files by adding two Portable Core references (`references/cognitive-addressing.md` and `references/verification-axioms.md`) while preserving the exact three clock-aligned skills (`rising`, `ebbing`, `promote`). No slash-command or Git branch namespace changes are required.
+- **Reversibility-Proportional Audit**: Interactive Domain I reviews now distinguish **One-Way Doors** (mandatory independent read-only blind audit + fail-closed/negative fault coverage) from **Two-Way Doors** (fast inline control-plane steelmanning, falsification, `Ablate ⊥ Harden`, and reuse verification).
+- **Stronger Synthesis, Compaction & Preview Guards**: Domain II explicitly separates Single-Loop (`Rebutting Defeater`) local repair from Double-Loop (`Undercutting Defeater`) quarantine + clean-room re-addressing and blocks unauthorized test assertion weakening; `ebbing` adds characterization-first compaction, conservative static/dynamic reachability, and structural-fix-deletes-prose; Domain III adds shared-contract fingerprint `L3` consumer checks.
+- **Refresh Snapshot Installs**: If you installed TideFrame via `agy plugin install ./plugins/tideframe`, re-run the install command to pull `0.3.0` (symlink installs pick up changes automatically).
 
 ## Migrating from `0.1.x` to `0.2.0`
 
