@@ -3,12 +3,14 @@ name: rising
 description: >-
   Forward-delivery capability expansion and urgent hotfix preemption under
   TideFrame. Use when implementing new features, iterating on experiential
-  feedback, fixing bugs, sweeping recurring defect anti-patterns, or synthesizing
-  urgent production hotfixes onto isolated tide/rising/* or tide/hotfix/*
-  worktrees with Cognitive Addressing, axiomatic verification, L0-L2 gates, and
-  local Domain III preview closure. Do not use for cold-zone structural
-  compaction (use ebbing) or standalone preview/main promotion and branch
-  lifecycle governance (use promote).
+  feedback, fixing human-reported defect symptoms or failures, changing external
+  behavior, sweeping recurring defect anti-patterns, or synthesizing urgent
+  production hotfixes onto isolated tide/rising/* or tide/hotfix/* worktrees
+  with Cognitive Addressing, axiomatic verification, L0-L2 gates, and local
+  Domain III preview closure. Do not use for proactive or post-wave hotspot
+  structural compaction within Contract-Preserving Refinement (use ebbing) or
+  standalone preview/main promotion and branch lifecycle governance (use
+  promote).
 ---
 
 # TideFrame Rising — Forward Delivery & Hotfix Preemption
@@ -59,7 +61,7 @@ Execute all approved units via [synthesis-kernel.md](../../references/synthesis-
 1. Provision external isolated worktrees anchored at `main` (or existing `tide/<phase>/<id>` recording `<pre_run_sha>`), with isolated virtual environments and build/test caches.
 2. In every worker delegation brief, define the exact **objective signal schema** required or permitted (branch ref, commit/tree SHA, gate results, log file path) — zero unsolicited subjective prose, zero raw inline logs, and never reading raw worker conversation transcripts.
 3. Run `L0 -> L1 -> L2` in place under **Single-Loop (`Rebutting Defeater`)** repair while failing diagnostics monotonically narrow, guarded by bounded liveness timeouts/watchdogs. On **Double-Loop (`Undercutting Defeater`)** stall, oscillation, or broken premise, snapshot onto `refs/heads/tide/quarantine/<phase>/<id>`, rewind `refs/heads/tide/<phase>/<id>` to `<pre_run_sha>` (or delete if brand-new), drop polluted context, and escalate only objective Rung 4–5 forensic artifacts to clean-room arbitration or re-addressing via [cognitive-addressing.md](../../references/cognitive-addressing.md).
-4. Emit clean commits with standardized Commit Trailers (`Unit-ID`, `Phase`, `Local-Attestation`, optional `Depends-On`), reclaim worktrees, and independently verify objective Git refs, trailers, diffstats, and anti-oracle-gaming test diffs (real lightweight doubles, zero unauthorized assertion weakening) before entering Domain III.
+4. Emit clean commits with standardized Commit Trailers (`Unit-ID`, `Phase`, `Local-Attestation`, optional `Depends-On`), reclaim worktrees, and independently verify objective Git refs, trailers, diffstats, and all three anti-oracle-gaming test diff checks in [synthesis-kernel.md](../../references/synthesis-kernel.md) §2.2 (real lightweight port doubles, zero assertion weakening untraceable to an approved Domain I contract, and zero newly introduced behavioral change-detector tests, prose lexical proxies, or `L0`-redundant duplicate guards) before entering Domain III.
 
 ---
 

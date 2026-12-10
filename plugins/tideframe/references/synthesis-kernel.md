@@ -25,8 +25,9 @@ Whenever work is delegated to workers or subagents across any domain:
    - The Coordinator MUST NEVER read a worker's raw conversation transcript or accept subjective prose claims (Rung 1) as proof of correctness.
    - Treat every worker signal strictly as an **untrusted wake-up hook or pointer**. Before accepting, integrating, or promoting any output, the Coordinator independently verifies objective ground truth directly against the repository and deterministic gate artifacts (`git rev-parse`, Commit Trailers, `git diff --stat`, gate exit status/manifests, artifact checksums, or cited `file:line` locations).
    - **Anti-Oracle-Gaming Diff Inspection**: During direct Coordinator diff review, explicitly check test changes to verify:
-     1. Hexagonal external ports are exercised with real lightweight doubles (not mocked core business logic or frozen global system clocks), and
-     2. Zero unauthorized weakening, skipping, tolerance widening, or deletion of existing test assertions was introduced to force a green gate.
+     1. Hexagonal external ports are exercised with real lightweight doubles (not mocked core business logic or frozen global system clocks),
+     2. Zero assertion weakening, skipping, tolerance widening, or deletion untraceable to an explicit entry in the human-approved Domain I contract was introduced (valid only across the three contract-authorized boundaries in [verification-axioms.md](./verification-axioms.md): approved `rising`/`hotfix` external contract updates, itemized One-Way Door `ebbing` D5 test purification backed by Two-Edit Litmus or `L0`/`L2` coverage proof, and `ebbing` D6 replacement of scar-locking assertions with assertions for the refined legitimate contract), and
+     3. Zero newly introduced behavioral change-detector tests violating the Two-Edit Behavioral Test Litmus, prose lexical proxies (regex/literal surrogates for prose semantics or taste), or cross-layer duplicate guards already enforced by `L0` or strict CLI validators (while preserving legitimate structural guard tests per [verification-axioms.md](./verification-axioms.md)).
 
 ---
 

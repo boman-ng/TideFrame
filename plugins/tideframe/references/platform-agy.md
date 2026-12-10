@@ -1,6 +1,6 @@
 # Google Antigravity (AGY) Runtime Adapter
 
-Thin hexagonal runtime adapter binding the portable `tideframe` core ([rising](../skills/rising/SKILL.md), [ebbing](../skills/ebbing/SKILL.md), [promote](../skills/promote/SKILL.md), [cognitive-addressing.md](./cognitive-addressing.md), [verification-axioms.md](./verification-axioms.md), [synthesis-kernel.md](./synthesis-kernel.md), and [git-channels-and-gates.md](./git-channels-and-gates.md)) onto official Google Antigravity (`agy`) CLI and runtime primitives (`swarm`, `invoke_subagent`, `run_workflow`, `schedule`, `automation`, and `plugin`).
+Thin hexagonal runtime adapter binding the portable `tideframe` core ([rising](../skills/rising/SKILL.md), [ebbing](../skills/ebbing/SKILL.md), [promote](../skills/promote/SKILL.md), [cognitive-addressing.md](./cognitive-addressing.md), [verification-axioms.md](./verification-axioms.md), [synthesis-kernel.md](./synthesis-kernel.md), and [git-channels-and-gates.md](./git-channels-and-gates.md)) onto official Google Antigravity (`agy`) CLI and runtime primitives (`swarm`, `invoke_subagent`, `run_workflow`, `schedule`, and `plugin`).
 
 Context window compaction belongs strictly to the host harness or human.
 
@@ -15,7 +15,7 @@ Context window compaction belongs strictly to the host harness or human.
 - **Hard Human Authorization Gate**: Answering a clarifying `ask_question` never authorizes Domain II (`git worktree add` or source edits). Wait for explicit user approval of the Contract Artifact unless direct execution without Domain I review was explicitly requested.
 - **Live Checklist (`update_steps`)**: Drive `update_steps` across multi-step synthesis, preview closure, and promotion runs (exact step count matching distinct phases; updated in parallel with tool calls; all steps marked `done` before the closing reply).
 - **CLI-Safe Navigation & URI Guardrails**:
-  - Recommend CLI slash shortcuts (`/grill-me`, `/artifact`, `/plugin`, `/automation`) rather than desktop-only UI controls.
+  - Recommend CLI slash shortcuts (`/grill-me`, `/artifact`, `/plugin`) rather than desktop-only UI controls.
   - Key Customizations UI links strictly on the install directory segment (`dir = (.path | split("/") | last)` from Language Server `GetAllPlugins` filtered via `jq` — never read `GetAllPlugins` unfiltered and never key on `plugin.json`'s `name`): `` `[<name>](customization://<dir>)` ``.
   - Never emit unhandled `plugin://` or `plugins://` links, never hand-edit `<configDir>/config.json`, and never call restricted state-mutation RPCs (`JetboxWriteState`, `DeletePlugin`, `InstallCustomization`) from `run_command`.
 
@@ -28,7 +28,7 @@ Context window compaction belongs strictly to the host harness or human.
 This adapter **explicitly instructs** the agent to activate AGY `swarm` by default when entering delegated TideFrame execution (Domain II synthesis/compaction, delegated Domain III `L3` runs, or clean-room arbitration) — satisfying AGY's `swarm` rule (*"a skill you read explicitly instructs you to call it"*) with no manual `/swarm` needed.
 
 - **Single read-only probes / One-Way blind audits**: Use `invoke_subagent(..., TypeName="research")` without starting a swarm.
-- **Headless / Non-Swarm Fallback**: Inside unattended sandboxes (`agy -p ... --sandbox`, `/automation` sidecars) or environments without `swarm`, execute directly in an external `git worktree` (and use `run_workflow` `parallel` + `workspace="share"` anchored on `refs/heads/tide/shards/<phase>/<id>-shard-<k>`, or `invoke_subagent` with pre-created external worktrees — **never `workspace="branch"`**, whose isolated object store discards unpushed commits on exit).
+- **Non-Swarm Fallback**: In environments without `swarm`, execute directly in an external `git worktree` (and use `run_workflow` `parallel` + `workspace="share"` anchored on `refs/heads/tide/shards/<phase>/<id>-shard-<k>`, or `invoke_subagent` with pre-created external worktrees — **never `workspace="branch"`**, whose isolated object store discards unpushed commits on exit).
 
 ### Strict Control-Plane Coordinator & Board Signal Contract
 
@@ -79,18 +79,3 @@ In interactive AGY sessions, the Coordinator operates strictly as the **control 
 
 - **Command-Level Liveness**: Require every worker brief to set `NotificationTimeoutSeconds` on potentially blocking `run_command` calls (tests, builds, network probes) so silent OS deadlocks trigger diagnostic sampling (`ps`, log tail, teardown) rather than indefinite hangs.
 - **Coordinator-Level Liveness**: Rely on `swarm_monitor` across multi-worker swarms; for single-worker or non-swarm async runs, arm a parent `schedule` timer to detect silent hangs and transition unrecoverable stalls to `tide/quarantine/<phase>/<id>`.
-
----
-
-## 5. Domain IV Ebbing Automation & Headless Sandbox Bindings
-
-- **Scheduled Idle Ebbing (`automation` Skill SSOT)**:
-  - Delegate interactive cron setup (`/automation`) to AGY's built-in `automation` skill, writing `<configDir>/sidecars/<sidecar-id>/sidecar.json` with `"builtin": "schedule"`, `"args": ["CRON_TZ=<IANA_ZONE> <cron>", "agentapi", "new-conversation", "--", "<self-contained-ebbing-prompt>"]`, and `"restart_policy": "always"`.
-  - Populate `agent_permissions` (snake_case) with both `"workspace_uris": ["file:///<abs_repo_path>"]` and test-run-verified narrow `"access_grants"` (`command(git for-each-ref)`, `command(git worktree)`, `command(./scripts/gate)` — never wildcards like `command(*)`, `read_file(*)`, or `write_file(*)`).
-  - Never edit `<configDir>/config.json` or `user_config.json` to self-enable `"enabled": true`. Offer a live test run via `ask_question` (`(Recommended)` first) and direct the user to enable `<display_name>` via `` `[Open Automations Dashboard](sidecar://dashboard)` ``.
-- **Headless CLI Ebbing Execution**:
-  - Provision an external worktree (`git -C <main_repo> worktree add -b tide/ebbing/<id> <wt_dir> main`) and run sandboxed compaction inside `<wt_dir>`:
-    ```sh
-    agy -p "<ebbing-compaction-prompt>" --sandbox --output-format json --json-schema '<schema>'
-    ```
-  - Reclaim `<wt_dir>` and delete `refs/heads/tide/ebbing/<id>` whenever zero monotonic compaction gain is produced.

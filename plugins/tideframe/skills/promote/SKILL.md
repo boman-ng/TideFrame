@@ -2,13 +2,13 @@
 name: promote
 description: >-
   Domain III and Domain IV preview adjudication, L4 production promotion, branch
-  lifecycle governance, and post-promotion cold-zone triage under TideFrame. Use
-  when recomposing preview, inspecting preview-manifest.json or L3 tree-hash
-  attestations, promoting all or a subset of tide/* units to main via --ff-only,
-  parking/resuming/discarding tide/* branches, pushing authorized releases, or
-  surfacing post-L4 cold-zone ebbing candidates. Do not use for authoring new
-  features or hotfixes (use rising) or executing structural compaction edits
-  (use ebbing).
+  lifecycle governance, and post-promotion hotspot compaction triage under
+  TideFrame. Use when recomposing preview, inspecting preview-manifest.json or
+  L3 tree-hash attestations, promoting all or a subset of tide/* units to main
+  via --ff-only, parking/resuming/discarding tide/* branches, pushing authorized
+  releases, or surfacing post-L4 hotspot compaction candidates. Do not use for
+  authoring new features or hotfixes (use rising) or executing structural
+  compaction edits (use ebbing).
 ---
 
 # TideFrame Promote — Preview Adjudication & L4 Release Governance
@@ -64,9 +64,9 @@ Before mutating any branch ref, directly inspect objective repository state (Run
 
 ---
 
-## Step 4 — Post-L4 Cold-Zone Trigger (Closing the Dual-Phase Loop)
+## Step 4 — Post-L4 Hotspot Compaction Trigger (Closing the Dual-Phase Loop)
 
-Whenever `refs/heads/main` promotion clears active hot refs (shrinking or emptying `ExcludedHotZone`):
+Whenever `refs/heads/main` promotion closes a delivery wave:
 
-1. Optionally perform a lightweight read-only scan of recently promoted changes and `refs/heads/tide/quarantine/*` history for clear cold-zone compaction opportunities (recurring defect classes ready to sink into `L0` guards and delete redundant prose reminders, retired compatibility shims, or newly dead symbols).
+1. Optionally perform a lightweight read-only scan of the newly promoted churn hotspots and `refs/heads/tide/quarantine/*` history for clear contract-preserving compaction opportunities (dead symbols or retired compatibility shims, coupling drift, non-behavioral brittle tests, or recurring defect classes ready to sink into `L0` guards and delete redundant prose reminders).
 2. Present a concise, read-only candidate list so the human can choose whether to invoke `ebbing` next — never start `ebbing` mutations automatically during `promote`.

@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "tideframe",
   "displayName": "TideFrame",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Boman Ng",
   "repository": "https://github.com/boman-ng/TideFrame",
   "license": "MIT",
@@ -17,7 +17,7 @@
   "description": "Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof.",
   "suggestedPrompts": [
     "Run /tideframe:rising to run Cognitive Addressing, align invariants, and synthesize isolated tide/rising/<id> or tide/hotfix/<id> units with L0-L2 verification and local preview closure for:",
-    "Run /tideframe:ebbing to execute a characterization-first Cold-Zone structural compaction scan excluding active tide/* hot files and apply monotonic entropy reductions.",
+    "Run /tideframe:ebbing to execute a human-guided hotspot structural compaction scan across Git churn hotspots (or a targeted scope) under contract-preserving refinement and apply monotonic entropy reductions.",
     "Run /tideframe:promote to inspect preview-manifest.json, verify L3 tree-hash attestations, promote approved tide/* units to main, or park/discard units."
   ]
 }

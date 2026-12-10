@@ -16,7 +16,7 @@ TideFrame/
 │       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
 ├── plugins/
 │   └── tideframe/                     # Self-contained 11-file pure-Markdown/JSON plugin bundle
-│       ├── plugin.json                # SemVer Manifest SSOT (0.3.0)
+│       ├── plugin.json                # SemVer Manifest SSOT (0.3.1)
 │       ├── README.md                  # Version-free architecture & porting guide
 │       ├── rules/AGENTS.md            # Always-on invariants + 3-skill intent router
 │       ├── references/                # 4 Portable Core references + 1 Thin Host Adapter:
@@ -37,12 +37,18 @@ TideFrame/
 
 | Plugin | Version | Skills | Description | Path |
 | --- | --- | --- | --- | --- |
-| `tideframe` | `0.3.0` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| `tideframe` | `0.3.1` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
 
 ## Philosophy & External Engineering Priors
 
 - **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Controlled-terminology constitutional charter defining TideFrame's origin pillars, seven self-evolution invariants, and six external-engineering invariants (zero runtime context tax on target projects).
 - **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
+
+## Migrating from `0.3.0` to `0.3.1`
+
+- **Hotspot-Anchored Ebbing & AGM Retirement of `Cold Zone`**: `skills/ebbing/SKILL.md` is rebuilt onto the symmetric three-domain workflow (`Domain I -> Domain II -> Domain III`) anchored on Git-native evolutionary milestones (`Churn × Complexity`, co-change clusters, and `tide/quarantine/*` recurrence) or human-directed scope, governed by **Contract-Preserving Refinement (Predicate A)** and **7-Dimension Orthogonal Monotonic Entropy Reduction (D1–D7, Predicate B)** with independently recomputed before/after deltas. Legacy `Cold Zone` exclusion bash and unattended cron/sidecar schedules (`references/platform-agy.md` §5) are retired cleanly under AGM belief revision.
+- **Symmetric Behavioral Test Discipline**: `references/verification-axioms.md` and `references/synthesis-kernel.md` pair the **Two-Edit Behavioral Test Litmus** (with an explicit structural guard carve-out and lexical proxy definition) with a contract-traceable assertion-edit boundary covering `rising`/`hotfix` approved contract changes, itemized One-Way Door `ebbing` D5 test purification, and `ebbing` D6 incidental scar removal.
+- **Orthogonal Trigger Routing & Zero Layout Breakage**: `rules/AGENTS.md` and `skills/{rising,ebbing}/SKILL.md` route human-reported defect symptoms, failures, and external behavior changes to `rising`, and proactive or post-wave hotspot structural compaction within Predicate A to `ebbing`. The 11-file bundle layout, slash commands, and `tide/*` Git channels stay unchanged; refresh snapshot installs via `agy plugin install ./plugins/tideframe`.
 
 ## Migrating from `0.2.x` to `0.3.0`
 
