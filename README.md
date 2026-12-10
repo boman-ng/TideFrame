@@ -16,7 +16,7 @@ TideFrame/
 │       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
 ├── plugins/
 │   └── tideframe/                     # Self-contained 11-file pure-Markdown/JSON plugin bundle
-│       ├── plugin.json                # SemVer Manifest SSOT (0.3.1)
+│       ├── plugin.json                # SemVer Manifest SSOT (0.3.2)
 │       ├── README.md                  # Version-free architecture & porting guide
 │       ├── rules/AGENTS.md            # Always-on invariants + 3-skill intent router
 │       ├── references/                # 4 Portable Core references + 1 Thin Host Adapter:
@@ -37,12 +37,18 @@ TideFrame/
 
 | Plugin | Version | Skills | Description | Path |
 | --- | --- | --- | --- | --- |
-| `tideframe` | `0.3.1` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| `tideframe` | `0.3.2` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
 
 ## Philosophy & External Engineering Priors
 
 - **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Controlled-terminology constitutional charter defining TideFrame's origin pillars, seven self-evolution invariants, and six external-engineering invariants (zero runtime context tax on target projects).
 - **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
+
+## Migrating from `0.3.1` to `0.3.2`
+
+- **Six Origin Pillars & Explicit Model Separation**: `docs/PHILOSOPHY.md` adds `Frontend Model` and `Backend Model` to §0 and upgrades §1 to Six Origin Pillars — strengthening Pillar 5 around non-enumerable creative human preferences (anti-mean-collapse) and adding Pillar 6 for vendor-agnostic control-plane vs. execution-plane model separation (with concrete tier mappings explicitly marked as replaceable host Heuristics).
+- **Neutral Trade-Off Framing & Optional Backend Model Authorization**: `references/cognitive-addressing.md` adds concise, neutral, context-appropriate orientation labels for genuine Human-Preference trade-offs (forbidding mechanical naming templates, labels on trivial factual or Yes/No prompts, and biased phrasing) and permits optional per-role backend model authorization in Domain I contracts (defaulting to session-model inheritance).
+- **Lean AGY Adapter & Fail-Closed Model Routing**: `references/platform-agy.md` adds read-only `run_workflow` fan-out, defers routine `swarm` hygiene to the active AGY native `swarm` skill while retaining TideFrame's three orthogonal overlays (single-unit roster, clean-room isolation carve-out, Turn-2+ silent autonomous closure), and enforces a fail-closed inherit default across all roles (including `monitor`) unless concrete target models are approved in the out-of-repo Domain I contract. The 11-file bundle layout and slash commands stay unchanged; refresh snapshot installs via `agy plugin install ./plugins/tideframe`.
 
 ## Migrating from `0.3.0` to `0.3.1`
 

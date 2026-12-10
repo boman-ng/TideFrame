@@ -56,12 +56,12 @@ This self-contained 11-file pure-Markdown/JSON bundle splits cleanly across **4 
   - [skills/rising/SKILL.md](./skills/rising/SKILL.md) — Rising & Hotfix forward-delivery workflow.
   - [skills/ebbing/SKILL.md](./skills/ebbing/SKILL.md) — Hotspot structural compaction and contract-preserving refinement engine.
   - [skills/promote/SKILL.md](./skills/promote/SKILL.md) — Preview adjudication, `L4` promotion, and lifecycle governance.
-  - [references/cognitive-addressing.md](./references/cognitive-addressing.md) — Domain I engine: Cynefin triage, primary-source probing, Relational Skeleton, Semantic Pointer routing, Alignable Differences, and Clean Handoff contract.
+  - [references/cognitive-addressing.md](./references/cognitive-addressing.md) — Domain I engine: Cynefin triage, primary-source probing, neutral trade-off orientation framing, Relational Skeleton, Semantic Pointer routing, Alignable Differences, and Clean Handoff contract (with optional backend model authorization).
   - [references/verification-axioms.md](./references/verification-axioms.md) — Cross-domain immune system: 4 verification axes, `Steelman + Falsify`, `Ablate ⊥ Harden`, Four-Rung Reuse-First Ladder, Five-Rung Evidence Ladder, One-Way vs. Two-Way Doors, and structural-fix-deletes-prose.
   - [references/synthesis-kernel.md](./references/synthesis-kernel.md) — Domain II micro-kernel: external worktree isolation, Single-Loop (`Rebutting Defeater`) repair vs. Double-Loop (`Undercutting Defeater`) quarantine, `tide/shards/*`, and anti-oracle-gaming zero-trust verification.
   - [references/git-channels-and-gates.md](./references/git-channels-and-gates.md) — Domain III–IV infrastructure: `tide/*` channels, topological `Depends-On` preview composition, shared-contract `L3` fingerprint check, out-of-tree `dist/preview-manifest.json`, direct `tree` attestations (`tier=` / `gates=`), `L0`–`L4` gates, and reference CI workflows.
 - **Thin Host Adapter (1 file)**:
-  - [references/platform-agy.md](./references/platform-agy.md) — Binds default skill-authorized `swarm`, strict control-plane Coordinator, native-first dynamic & cross-family clean-room arbitration, and liveness watchdogs onto Google Antigravity.
+  - [references/platform-agy.md](./references/platform-agy.md) — Binds read-only `run_workflow` fan-out, default skill-authorized `swarm` with native-skill delegation and clean-room overlays, strict control-plane Coordinator, contract-authorized fail-closed model routing, and liveness watchdogs onto Google Antigravity.
 - **Bundle Metadata & Docs (2 files)**:
   - [plugin.json](./plugin.json) — Single Source of Truth plugin manifest.
   - [README.md](./README.md) — This architecture and portability guide.

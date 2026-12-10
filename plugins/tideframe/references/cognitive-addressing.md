@@ -28,7 +28,7 @@ Never ask humans questions that repository evidence can answer. Probe silently b
    - **Hard Negative Boundary**: Never treat pre-digested summaries, secondary prose, or stale comments as authoritative when primary source files exist.
 2. **Split Uncertainty Strictly by Sovereignty**:
    - **Empirical-Settleable Uncertainty (Agent-Owned)**: Factual, environmental, behavioral, or performance questions settleable by read-only inspection or a minimal throwaway probe/experiment. Resolve these silently and present evidence-backed recommendations rather than raw questions.
-   - **Human-Preference Uncertainty (Human-Owned)**: Product priorities, UX trade-offs, risk appetite, scope boundaries, and release timing that experiments cannot settle. Surface these **one decision at a time**, placing the recommended option first, across as many rounds as needed until zero genuine ambiguity remains.
+   - **Human-Preference Uncertainty (Human-Owned)**: Product priorities, UX or aesthetic trade-offs, risk appetite, scope boundaries, and release timing that experiments cannot settle. Surface these **one decision at a time**, placing the recommended option first, across as many rounds as needed until zero genuine ambiguity remains. For genuine value or risk trade-offs, contrast orthogonal options with concise, neutral, context-appropriate orientation labels so each option's objective trade-off direction is immediately clear. **Hard Negative Boundary**: Never force fixed naming templates or suffixes (such as mechanical `-ism` or `xxx派` tags), never attach orientation labels to purely factual or trivial Yes/No choices, and never use biased, disparaging, or manipulative wording.
 3. **Root-Cause Generalization (Anti-Pattern Sweep)**:
    - For defects, stalls, or UX friction, run a read-only sweep for the same root-cause anti-pattern across the codebase. Present both targeted preemption (`refs/heads/tide/hotfix/<id>`) and systemic remediation (`refs/heads/tide/rising/<id>` + `L0` guard sinking) so the human chooses consciously.
 
@@ -66,8 +66,9 @@ Compress Stages 0–2 plus the [verification-axioms.md](./verification-axioms.md
    - Exclude internal file layouts, helper names, and algorithm choices as replaceable **Heuristics**.
 3. **External Objective Oracle**:
    - Name explicitly: *"What, other than the author and reviewer, objectively proves the result is right?"* (for example: deterministic test suite, schema validator, live CLI/API probe, or build artifact check).
-4. **Reversibility Tier & Concrete `L0`–`L3` Bindings**:
+4. **Reversibility Tier, Concrete `L0`–`L3` Bindings & Optional Backend Model Authorization**:
    - Classify the change as **One-Way Door** or **Two-Way Door** per [verification-axioms.md](./verification-axioms.md).
    - Bind executable native `L0`, `L1`, `L2`, and `L3` commands directly to the target repository's toolchain.
+   - **Optional Backend Model Authorization**: When the host runtime supports heterogeneous execution-plane routing, the contract may explicitly authorize concrete backend models per execution, verification, or arbitration role for human approval; otherwise every delegated role defaults to inheriting the active frontend session model.
 5. **Hard Human Authorization Gate**:
    - Present the verified contract and **STOP**. Answering a clarifying question never authorizes Domain II execution (`git worktree add` or source edits) unless the human explicitly instructs direct execution without Domain I review.

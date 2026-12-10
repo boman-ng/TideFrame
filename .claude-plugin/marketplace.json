@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "tideframe",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof.",
       "source": "./plugins/tideframe",
       "strict": false,

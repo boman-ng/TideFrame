@@ -23,6 +23,8 @@ This document defines the constitutional principles and non-negotiable invariant
 - **Churn Hotspot**: Repository code, tests, rules, or contracts with concentrated recent Git evolution, co-change coupling, or Quarantine recurrence that accumulate structural decay.
 - **Contract-Preserving Refinement**: A structural cleanup or refactoring that preserves every established external contract and normal user experience while ablating accidental complexity, uncontracted incidental defect scars, or human-approved non-behavioral tests.
 - **Quarantine**: An isolated Git ref (`tide/quarantine/<phase>/<id>`) that preserves non-convergent work for forensics while keeping active channels clean.
+- **Frontend Model**: The human-facing model running the interactive control plane, intent alignment, and experiential review loop.
+- **Backend Model**: An execution-plane or verification-plane model dispatched under explicit human authorization for isolated synthesis, verification, or clean-room arbitration.
 
 ## 1. Genesis: What TideFrame Is, What It Solves, and Its Core Principles
 
@@ -36,15 +38,16 @@ TideFrame is a Git-native, dual-phase software evolution architecture for AI-ass
 2. **Coordination and Semantic Friction**: Multi-agent workflows decay through multi-hop natural-language drift, shadow state databases, premature sharding, redundant re-verification, and self-exciting patches. TideFrame routes work through compact contracts, Git-native state, and content-addressed Attestations.
 3. **AI Entropy and Epistemic Drift**: Autonomous agents exhibit sycophancy bias, generation bias, oracle gaming (weakening assertions or writing brittle change-detector tests to force green runs), silent deadlocks, pointer bluffing (citing theory without operational tests), context rot, and structural decay. TideFrame counters each failure with falsifiable alignment, zero-trust verification, and Churn Hotspot compaction.
 
-### Five Origin Pillars
+### Six Origin Pillars
 
 1. **Asynchronous Experiential Governance**: Humans do not audit implementation noise line by line. Humans own upstream intent and downstream experiential preview. Deterministic Gates enforce technical correctness.
 2. **Git-Native Stigmergy and Frictionless Elasticity**: Git is the sole operational state store, with zero external tracking databases. Execution stays in one context when scope fits. Execution fans out across disjoint Units only when work splits cleanly. Promotion reuses `<TREE_SHA>` Attestations without redundant re-testing.
 3. **Dual-Phase Homeostasis**: Software evolution separates two orthogonal clocks. The `rising` Phase expands capabilities and fixes human-reported defects. The `ebbing` Phase compacts Churn Hotspot decay through Contract-Preserving Refinement so complexity does not compound unchecked.
 4. **Cognitive Addressing and The Bitter Lesson**: Protocol text acts as decompression code for pretrained model knowledge, not as a bureaucratic rulebook. High-density orthogonal Semantic Pointers paired with hard negative boundaries outperform verbose checklists. Every cited concept binds to an observable criterion to prevent pointer bluffing.
-5. **Explicit Human-Agent Sovereignty**: Humans retain sole authority over product goals, releases, `main` advancement, remote pushes, resource quotas, and informed overrides. Decision routing splits strictly into two classes:
+5. **Explicit Human-Agent Sovereignty and Non-Enumerable Creative Preference**: AI capability, broad aesthetics, and knowledge breadth grow monotonically, yet the combinatorial space of creative human biases and preferences cannot be enumerated. Without an explicit human preference vector, autonomous generation collapses toward the population mean; truly high-value creations still depend on the irreplaceable bias and preference combinations of a small number of highly creative humans. Humans therefore retain sole authority over product goals, releases, `main` advancement, remote pushes, resource quotas, and informed overrides. Decision routing splits strictly into two classes:
    - **Empirical-Settleable Questions**: Agents resolve factual, environmental, and technical questions directly from primary sources or minimal probes before presenting recommendations.
-   - **Human-Preference Questions**: Humans decide product values, trade-offs, risk appetite, and release timing that experiments cannot settle.
+   - **Human-Preference Questions**: Humans decide product values, aesthetic and architectural trade-offs, risk appetite, and release timing that experiments cannot settle. Agents present orthogonal options with their objective trade-off inclination made clear.
+6. **Control-Plane and Execution-Plane Model Separation**: Interactive alignment and isolated execution obey different optimization objectives. A Frontend Model optimizes for agency, conversational ergonomics, and economic efficiency on the control plane, while a Backend Model executes scoped synthesis, deterministic verification, or clean-room arbitration on demand under explicit human authorization according to role capability. Whether a session uses heterogeneous separation or inherits one model, and how roles map to concrete model tiers, remain replaceable host Heuristics rather than constitutional Invariants.
 
 ## 2. Self-Evolution Invariants
 
