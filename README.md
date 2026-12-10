@@ -16,7 +16,7 @@ TideFrame/
 │       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
 ├── plugins/
 │   └── tideframe/                     # Self-contained 11-file pure-Markdown/JSON plugin bundle
-│       ├── plugin.json                # SemVer Manifest SSOT (0.3.2)
+│       ├── plugin.json                # SemVer Manifest SSOT
 │       ├── README.md                  # Version-free architecture & porting guide
 │       ├── rules/AGENTS.md            # Always-on invariants + 3-skill intent router
 │       ├── references/                # 4 Portable Core references + 1 Thin Host Adapter:
@@ -44,29 +44,10 @@ TideFrame/
 - **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Controlled-terminology constitutional charter defining TideFrame's origin pillars, seven self-evolution invariants, and six external-engineering invariants (zero runtime context tax on target projects).
 - **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
 
-## Migrating from `0.3.1` to `0.3.2`
+## Upgrade & Migration Notes
 
-- **Six Origin Pillars & Explicit Model Separation**: `docs/PHILOSOPHY.md` adds `Frontend Model` and `Backend Model` to §0 and upgrades §1 to Six Origin Pillars — strengthening Pillar 5 around non-enumerable creative human preferences (anti-mean-collapse) and adding Pillar 6 for vendor-agnostic control-plane vs. execution-plane model separation (with concrete tier mappings explicitly marked as replaceable host Heuristics).
-- **Neutral Trade-Off Framing & Optional Backend Model Authorization**: `references/cognitive-addressing.md` adds concise, neutral, context-appropriate orientation labels for genuine Human-Preference trade-offs (forbidding mechanical naming templates, labels on trivial factual or Yes/No prompts, and biased phrasing) and permits optional per-role backend model authorization in Domain I contracts (defaulting to session-model inheritance).
-- **Lean AGY Adapter & Fail-Closed Model Routing**: `references/platform-agy.md` adds read-only `run_workflow` fan-out, defers routine `swarm` hygiene to the active AGY native `swarm` skill while retaining TideFrame's three orthogonal overlays (single-unit roster, clean-room isolation carve-out, Turn-2+ silent autonomous closure), and enforces a fail-closed inherit default across all roles (including `monitor`) unless concrete target models are approved in the out-of-repo Domain I contract. The 11-file bundle layout and slash commands stay unchanged; refresh snapshot installs via `agy plugin install ./plugins/tideframe`.
-
-## Migrating from `0.3.0` to `0.3.1`
-
-- **Hotspot-Anchored Ebbing & AGM Retirement of `Cold Zone`**: `skills/ebbing/SKILL.md` is rebuilt onto the symmetric three-domain workflow (`Domain I -> Domain II -> Domain III`) anchored on Git-native evolutionary milestones (`Churn × Complexity`, co-change clusters, and `tide/quarantine/*` recurrence) or human-directed scope, governed by **Contract-Preserving Refinement (Predicate A)** and **7-Dimension Orthogonal Monotonic Entropy Reduction (D1–D7, Predicate B)** with independently recomputed before/after deltas. Legacy `Cold Zone` exclusion bash and unattended cron/sidecar schedules (`references/platform-agy.md` §5) are retired cleanly under AGM belief revision.
-- **Symmetric Behavioral Test Discipline**: `references/verification-axioms.md` and `references/synthesis-kernel.md` pair the **Two-Edit Behavioral Test Litmus** (with an explicit structural guard carve-out and lexical proxy definition) with a contract-traceable assertion-edit boundary covering `rising`/`hotfix` approved contract changes, itemized One-Way Door `ebbing` D5 test purification, and `ebbing` D6 incidental scar removal.
-- **Orthogonal Trigger Routing & Zero Layout Breakage**: `rules/AGENTS.md` and `skills/{rising,ebbing}/SKILL.md` route human-reported defect symptoms, failures, and external behavior changes to `rising`, and proactive or post-wave hotspot structural compaction within Predicate A to `ebbing`. The 11-file bundle layout, slash commands, and `tide/*` Git channels stay unchanged; refresh snapshot installs via `agy plugin install ./plugins/tideframe`.
-
-## Migrating from `0.2.x` to `0.3.0`
-
-- **Domain I Cognitive Addressing & Cross-Domain Axioms**: `plugins/tideframe` expands from 9 to 11 self-contained files by adding two Portable Core references (`references/cognitive-addressing.md` and `references/verification-axioms.md`) while preserving the exact three clock-aligned skills (`rising`, `ebbing`, `promote`). No slash-command or Git branch namespace changes are required.
-- **Reversibility-Proportional Audit**: Interactive Domain I reviews now distinguish **One-Way Doors** (mandatory independent read-only blind audit + fail-closed/negative fault coverage) from **Two-Way Doors** (fast inline control-plane steelmanning, falsification, `Ablate ⊥ Harden`, and reuse verification).
-- **Stronger Synthesis, Compaction & Preview Guards**: Domain II explicitly separates Single-Loop (`Rebutting Defeater`) local repair from Double-Loop (`Undercutting Defeater`) quarantine + clean-room re-addressing and blocks unauthorized test assertion weakening; `ebbing` adds characterization-first compaction, conservative static/dynamic reachability, and structural-fix-deletes-prose; Domain III adds shared-contract fingerprint `L3` consumer checks.
-- **Refresh Snapshot Installs**: If you installed TideFrame via `agy plugin install ./plugins/tideframe`, re-run the install command to pull `0.3.0` (symlink installs pick up changes automatically).
-
-## Migrating from `0.1.x` to `0.2.0`
-
-- **Skill Split**: Replace `/tideframe:tideframe` with the three clock-aligned skills: `/tideframe:rising` (forward delivery & hotfixes), `/tideframe:ebbing` (cold-zone structural compaction), and `/tideframe:promote` (preview adjudication, `L4` promotion, and branch lifecycle). Natural-language requests continue auto-routing through `rules/AGENTS.md`.
-- **Git Branch Namespace**: Active work units move from `topic/<id>` / `topic/ebbing-<id>` / `topic/hotfix-<id>` to `tide/rising/<id>`, `tide/ebbing/<id>`, and `tide/hotfix/<id>`. Intra-unit shards isolate under `tide/shards/<phase>/<id>-shard-<k>`, and suspended/forensic refs preserve phase under `tide/parked/<phase>/<id>` and `tide/quarantine/<phase>/<id>`. Rename any in-flight `0.1.x` branches before recomposing `preview`:
+- **Snapshot installs (`0.2.x`–`0.3.x` $\rightarrow$ current)**: Re-run `agy plugin install ./plugins/tideframe` to refresh `~/.gemini/config/plugins/tideframe` (live symlink installs update automatically). The 11-file layout, `tide/*` channels, and `/tideframe:{rising,ebbing,promote}` commands remain stable across `0.3.x`.
+- **From `0.1.x` (skill split & branch rename)**: Replace `/tideframe:tideframe` with `/tideframe:rising` (forward delivery & hotfixes), `/tideframe:ebbing` (hotspot structural compaction), and `/tideframe:promote` (preview adjudication, `L4` promotion, and branch lifecycle). Rename any in-flight `0.1.x` branches before recomposing `preview`:
   ```bash
   git branch -m topic/<id> tide/rising/<id>
   git branch -m topic/hotfix-<id> tide/hotfix/<id>
