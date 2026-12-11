@@ -25,6 +25,7 @@ Read [workflow.md](../../references/workflow.md) and [platform-agy.md](../../ref
 
 - Work in an external `git worktree` on `tide/<id>` with `Unit-ID:` and `Phase: ebbing` trailers.
 - Characterization tests are allowed before touching weakly covered paths, but their lines must be paid for inside the same unit's net-negative diff.
+- Delete or reshape a test only when it is not behavioral (`workflow.md`) or its coverage is shown duplicated; itemize each in the brief.
 - New L0/automated structural guards default to `rising`; they may land inside `ebbing` only if paid for within the same net-negative diff.
 
 ## 3. Computed Delta, Judge & Promote

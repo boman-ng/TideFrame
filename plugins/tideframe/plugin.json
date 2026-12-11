@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "tideframe",
   "displayName": "TideFrame",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "Boman Ng",
   "repository": "https://github.com/boman-ng/TideFrame",
   "license": "MIT",
