@@ -1,6 +1,6 @@
 # TideFrame
 
-Modular AI-Native software evolution plugin repository for Google Antigravity (`v1/plugin.json`, `agentskills.io` `SKILL.md` / `AGENTS.md`).
+Dual-clock AI-Native software evolution plugin for Google Antigravity (`agy`). Designed for agents and governed by humans — see [docs/PHILOSOPHY.md](docs/PHILOSOPHY.md).
 
 ## Repository Layout
 
@@ -9,87 +9,66 @@ TideFrame/
 ├── .github/workflows/
 │   └── validate.yml                   # Offline structural & behavioral test CI
 ├── docs/
-│   ├── PHILOSOPHY.md                  # Enduring worldview, constants, theses, and declared biases
+│   ├── PHILOSOPHY.md                  # Enduring worldview, constants, theses, and biases
 │   └── profiles/
-│       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
+│       └── greenfield-priors.md       # Author's optional personal greenfield taste profile
 ├── plugins/
-│   └── tideframe/                     # Self-contained TideFrame plugin bundle (skills, rules, scripts/tide)
-│       ├── plugin.json                # SemVer Manifest SSOT
-│       ├── README.md                  # Version-free architecture & porting guide
-│       ├── rules/AGENTS.md            # Always-on invariants + 3-skill intent router
-│       ├── references/                # 4 Portable Core references + 1 Thin Host Adapter:
-│       │   ├── cognitive-addressing.md
-│       │   ├── verification-axioms.md
-│       │   ├── synthesis-kernel.md
-│       │   ├── git-channels-and-gates.md
-│       │   └── platform-agy.md
-│       └── skills/                    # Three clock-aligned skills: rising, ebbing, promote
+│   └── tideframe/
+│       ├── plugin.json                # Manifest SSOT (version lives strictly here)
+│       ├── README.md                  # Plugin layout and scripts/tide overview
+│       ├── rules/AGENTS.md            # Always-on clock router and global invariants
+│       ├── skills/
+│       │   ├── rising/SKILL.md        # Forward-delivery clock
+│       │   └── ebbing/SKILL.md        # Computed subtraction clock
+│       ├── references/
+│       │   ├── workflow.md            # Shared verification, convergence & promotion core
+│       │   └── platform-agy.md        # Thin AGY runtime adapter
+│       └── scripts/
+│           └── tide                   # Executable Git workflow CLI (gate/compose/promote/delta/stats)
 ├── scripts/
-│   └── validate.py                    # Zero-dependency repo-wide validator (Python 3 stdlib)
+│   └── validate.py                    # Offline structural validator + --require-agy bridge
 └── tests/
-    ├── test_validate.py               # Hermetic contract tests for scripts/validate.py
-    └── test_tideframe.py              # Architectural, zero-leakage & protocol-identifier guards
+    ├── test_tide.py                   # Black-box CLI tests for scripts/tide on temp Git repos
+    ├── test_tideframe.py              # Manifest SSOT & version-leak contract test
+    └── test_validate.py               # Black-box CLI tests for scripts/validate.py
 ```
 
-## Plugin Catalog
+## Two Clocks, One Executable Layer
 
-| Plugin | Version | Skills | Description | Path |
-| --- | --- | --- | --- | --- |
-| `tideframe` | `0.3.3` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| Component | Entry Point | Role |
+| --- | --- | --- |
+| **Rising** | `/tideframe:rising` | Forward delivery: features, defects, failure-semantics changes, restructurings, automated guards, urgent hotfixes (`Phase: hotfix`). |
+| **Ebbing** | `/tideframe:ebbing` | Scheduled, behavior-preserving subtraction gated by `scripts/tide delta` (`net <= 0` including tests + strictly decreasing pre-registered inventories). |
+| **Executable Workflow** | `plugins/tideframe/scripts/tide` | Deterministic `gate` (`HEAD^{tree}` attestations), linear `compose`, fail-closed local `--ff-only` `promote`, computed `delta`, and Git-only `stats`. |
 
-## Philosophy & External Engineering Priors
+## Core Foundations
 
-- **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Enduring worldview, three constants, six deductive theses, declared biases with explicit costs, and falsification conditions (zero runtime context tax on target projects).
-- **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
+- **[docs/PHILOSOPHY.md](docs/PHILOSOPHY.md)** — Worldview, three constants, six theses, declared biases, and falsification conditions.
+- **[docs/profiles/greenfield-priors.md](docs/profiles/greenfield-priors.md)** — Optional personal greenfield engineering taste profile kept physically outside `plugins/tideframe/`.
 
-## Upgrade & Migration Notes
+## Local Quickstart (AGY CLI)
 
-- **Snapshot installs (`0.2.x`–`0.3.x` $\rightarrow$ current)**: Re-run `agy plugin install ./plugins/tideframe` to refresh `~/.gemini/config/plugins/tideframe` (live symlink installs update automatically). The 11-file layout, `tide/*` channels, and `/tideframe:{rising,ebbing,promote}` commands remain stable across `0.3.x`.
-- **From `0.1.x` (skill split & branch rename)**: Replace `/tideframe:tideframe` with `/tideframe:rising` (forward delivery & hotfixes), `/tideframe:ebbing` (hotspot structural compaction), and `/tideframe:promote` (preview adjudication, `L4` promotion, and branch lifecycle). Rename any in-flight `0.1.x` branches before recomposing `preview`:
-  ```bash
-  git branch -m topic/<id> tide/rising/<id>
-  git branch -m topic/hotfix-<id> tide/hotfix/<id>
-  git branch -m topic/ebbing-<id> tide/ebbing/<id>
-  ```
-
-## Using TideFrame with Google Antigravity (AGY)
-
-### 1. Validate Locally
+Symlink the plugin directory directly into AGY's local plugin discovery path so edits stay single-source:
 
 ```bash
-python3 -m py_compile scripts/validate.py tests/*.py
-python3 scripts/validate.py --require-agy
-agy plugin validate plugins/tideframe --strict --json
-python3 -m unittest discover -s tests -v
+rm -rf ~/.gemini/config/plugins/tideframe
+ln -s "$PWD/plugins/tideframe" ~/.gemini/config/plugins/tideframe
+agy plugin list --json
 ```
 
-### 2. Install or Mount in AGY (Snapshot Copy vs. Live Local SSOT)
+## Validation
 
-Antigravity CLI (`/plugin` and `agy plugin list`) manages plugins placed under `~/.gemini/config/plugins/<plugin-name>`. Choose **one** mode:
-
-- **Option A — Snapshot Install (`agy plugin install`)**:
-  Copies a point-in-time snapshot into `~/.gemini/config/plugins/tideframe`:
-
+- **GitHub CI (offline structural + behavioral tests)**:
   ```bash
-  agy plugin install ./plugins/tideframe
-  agy plugin list --json
+  python3 -m py_compile scripts/validate.py plugins/tideframe/scripts/tide tests/*.py
+  python3 scripts/validate.py
+  python3 -m unittest discover -s tests -v
   ```
-
-  Re-run `agy plugin install ./plugins/tideframe` whenever you want to publish local repository updates into your active AGY profile.
-
-- **Option B — Live Local SSOT Symlink (`~/.gemini/config/plugins/tideframe`)**:
-  Links `plugins/tideframe` directly into `~/.gemini/config/plugins/` so committed repository changes take effect live across new turns and remain visible to `/plugin` and `agy plugin list` (unlike `~/.gemini/config/plugins.json`, which does not expand `~/` in global configs and is omitted by `agy plugin list`):
-
+- **Local pre-release gate (includes platform `agy` validation)**:
   ```bash
-  rm -rf ~/.gemini/config/plugins/tideframe
-  ln -s "$PWD/plugins/tideframe" ~/.gemini/config/plugins/tideframe
-  agy plugin list --json
+  python3 plugins/tideframe/scripts/tide gate --tier release \
+    --cmd "python3 -m py_compile scripts/validate.py plugins/tideframe/scripts/tide tests/*.py" \
+    --cmd "python3 scripts/validate.py --require-agy" \
+    --cmd "agy plugin validate plugins/tideframe --strict --json" \
+    --cmd "python3 -m unittest discover -s tests -v"
   ```
-
-  *(If migrating from an older conflicting always-on rule plugin such as `addressing-swarm`, disable it via `agy plugin disable addressing-swarm`.)*
-
-## Adding a New Plugin
-
-1. Create `plugins/<plugin-name>/` with `plugin.json` (`name` matching the directory, valid SemVer `version`, `description`) and `skills/<skill-name>/SKILL.md`.
-2. Keep version numbers strictly in `plugin.json` (never hardcode version stamps inside plugin Markdown files).
-3. Run `python3 scripts/validate.py --require-agy` + `python3 -m unittest discover -s tests -v` locally before release.

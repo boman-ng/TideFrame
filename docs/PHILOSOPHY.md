@@ -95,6 +95,7 @@ This philosophy names what would prove it wrong:
 - **If machines come to author original taste** rather than approximate existing preferences, the first constant falls, and human sovereignty over direction must be rethought from the beginning.
 - **If attention stopped degrading with noise and scale**, for humans and models alike, the case for compression, for deleting prose, and for a separate compaction clock would collapse.
 - **If a single line of reasoning could reliably find its own blind spots**, separating the maker from the judge would become empty ceremony and should be dropped.
+- **If scheduled compaction fails to produce net subtraction over time**, the mechanism implementing the separate-clocks thesis is wrong, even if the thesis itself still holds.
 
 ---
 

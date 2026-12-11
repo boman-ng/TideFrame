@@ -2,22 +2,20 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "tideframe",
   "displayName": "TideFrame",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "author": "Boman Ng",
   "repository": "https://github.com/boman-ng/TideFrame",
   "license": "MIT",
   "keywords": [
     "ai-native",
     "cognitive-addressing",
-    "git-dag",
     "rising-ebbing",
     "worktree",
     "verification"
   ],
-  "description": "Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof.",
+  "description": "Dual-clock AI-Native software evolution framework pairing a lean rising/ebbing skill layer with an executable Git workflow helper (scripts/tide) for tree-hash gate attestations, linear composition, computed subtraction deltas, and human-gated local promotion.",
   "suggestedPrompts": [
-    "Run /tideframe:rising to run Cognitive Addressing, align invariants, and synthesize isolated tide/rising/<id> or tide/hotfix/<id> units with L0-L2 verification and local preview closure for:",
-    "Run /tideframe:ebbing to execute a human-guided hotspot structural compaction scan across Git churn hotspots (or a targeted scope) under contract-preserving refinement and apply monotonic entropy reductions.",
-    "Run /tideframe:promote to inspect preview-manifest.json, verify L3 tree-hash attestations, promote approved tide/* units to main, or park/discard units."
+    "Run /tideframe:rising to align intent, build in an isolated worktree, verify with scripts/tide gate and an independent judge, and prepare a local promotion brief for:",
+    "Run /tideframe:ebbing to scan hotspots, pre-register subtraction targets, and run behavior-preserving compaction verified by scripts/tide delta."
   ]
 }
