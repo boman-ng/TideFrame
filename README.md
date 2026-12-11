@@ -11,7 +11,7 @@ TideFrame/
 ├── .github/workflows/
 │   └── validate.yml                   # Automated static, schema, and contract CI
 ├── docs/
-│   ├── PHILOSOPHY.md                  # Constitutional ASD-STE100 philosophy & invariants
+│   ├── PHILOSOPHY.md                  # Enduring worldview, constants, theses, and declared biases
 │   └── profiles/
 │       └── greenfield-priors.md       # External 6-dimension greenfield engineering priors template
 ├── plugins/
@@ -41,7 +41,7 @@ TideFrame/
 
 ## Philosophy & External Engineering Priors
 
-- **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Controlled-terminology constitutional charter defining TideFrame's origin pillars, seven self-evolution invariants, and six external-engineering invariants (zero runtime context tax on target projects).
+- **[docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md)** — Enduring worldview, three constants, six deductive theses, declared biases with explicit costs, and falsification conditions (zero runtime context tax on target projects).
 - **[docs/profiles/greenfield-priors.md](./docs/profiles/greenfield-priors.md)** — Opt-in six-dimension greenfield engineering priors template kept physically outside `plugins/tideframe/` so personal engineering taste never leaks into external target repositories.
 
 ## Upgrade & Migration Notes
