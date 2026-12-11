@@ -31,10 +31,7 @@ Execute [cognitive-addressing.md](../../references/cognitive-addressing.md) and 
 1. **Cynefin Triage & Silent Primary-Source Probing**:
    - Classify the request (`Clear` skip; `Chaotic` urgent `refs/heads/tide/hotfix/<id>` stabilization then re-triage; `Complicated` streamlined Two-Way Door alignment; `Complex` full Domain I alignment + One-Way Door review).
    - Read rawest primary sources first; resolve **Empirical-Settleable Uncertainty** silently via read-only probes, and surface only **Human-Preference Uncertainty** one decision at a time (recommended option first) until zero genuine ambiguity remains.
-2. **Root-Cause Generalization (Anti-Pattern Sweep)**:
-   - For defects, stalls, or UX friction, sweep the repository read-only for the same root-cause anti-pattern and present both options explicitly:
-     - Targeted single-point preemption (`refs/heads/tide/hotfix/<id>`, `Phase: hotfix`), and/or
-     - Systemic repository-wide remediation (`refs/heads/tide/rising/<id>`, `Phase: rising`) paired with sinking the defect class into an `L0` static guard.
+2. **Root-Cause Generalization (Anti-Pattern Sweep)**: Sweep read-only per [cognitive-addressing.md](../../references/cognitive-addressing.md) Stage 1.3 and route explicitly between targeted `hotfix` (`Phase: hotfix`) and systemic `rising` (`Phase: rising` + `L0` guard).
 3. **Baseline Freshness Check**:
    - Before stacking a new iteration onto existing unpromoted `refs/heads/tide/{rising,ebbing,hotfix}/*` units with overlapping modified files, check whether already-verified stable units should be promoted first (via `promote`) to refresh `main`, or whether the new unit should declare `Depends-On: tide/<phase>/<parent-id>`.
 4. **Relational Skeleton, `Steelman + Falsify` & Reuse-First Decomposition**:
