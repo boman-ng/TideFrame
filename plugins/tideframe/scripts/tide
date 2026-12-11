@@ -1,0 +1,1109 @@
+#!/usr/bin/env python3
+"""TideFrame executable workflow layer (gate, compose, promote, delta, stats).
+
+Zero external dependencies (Python 3 stdlib + Git CLI).
+All attestations bind strictly to Git tree objects (HEAD^{tree}) under
+refs/notes/tideframe-attestations. Never pushes to remotes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+NOTES_REF = "refs/notes/tideframe-attestations"
+ATTESTATION_SCHEMA = 1
+TIER_RANK = {"preview": 1, "release": 2}
+ZERO_OID = "0" * 40
+
+DEFAULT_EXCLUDED_GLOBS = (
+    "*.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "poetry.lock",
+    "go.sum",
+    "*.min.js",
+    "*.min.css",
+)
+
+MERGE_TIDE_BRANCH_RE = re.compile(
+    r"Merge branch '(?:refs/heads/)?tide/(rising|ebbing|hotfix)/([^']+)'"
+)
+
+
+class TideError(RuntimeError):
+    """Fail-closed operational error with human-readable message."""
+
+
+def run_git(
+    repo: Path,
+    args: list[str],
+    *,
+    check: bool = True,
+    input_bytes: bytes | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    proc = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        input=input_bytes,
+        capture_output=True,
+    )
+    if check and proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        out = proc.stdout.decode("utf-8", errors="replace").strip()
+        detail = err or out or f"exit code {proc.returncode}"
+        raise TideError(f"git {' '.join(args)} failed: {detail}")
+    return proc
+
+
+def git_text(repo: Path, args: list[str], *, check: bool = True) -> str:
+    proc = run_git(repo, args, check=check)
+    return proc.stdout.decode("utf-8", errors="replace").strip()
+
+
+def resolve_repo_root(repo_arg: str) -> Path:
+    candidate = Path(repo_arg).resolve()
+    if not candidate.exists():
+        raise TideError(f"Repository path does not exist: {candidate}")
+    top = git_text(candidate, ["rev-parse", "--show-toplevel"])
+    return Path(top)
+
+
+def resolve_commit_and_tree(repo: Path, ref: str) -> tuple[str, str]:
+    commit_sha = git_text(repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"])
+    tree_sha = git_text(repo, ["rev-parse", "--verify", f"{commit_sha}^{{tree}}"])
+    obj_type = git_text(repo, ["cat-file", "-t", tree_sha])
+    if obj_type != "tree":
+        raise TideError(f"Expected Git tree object for {ref}, got {obj_type}: {tree_sha}")
+    return commit_sha, tree_sha
+
+
+def is_working_tree_clean(repo: Path) -> bool:
+    status = git_text(repo, ["status", "--porcelain"])
+    return status == ""
+
+
+def checked_out_worktree_branches(repo: Path) -> dict[str, str]:
+    """Return mapping of full branch ref (refs/heads/...) -> worktree path."""
+    raw = git_text(repo, ["worktree", "list", "--porcelain"])
+    result: dict[str, str] = {}
+    current_wt: str | None = None
+    for line in raw.splitlines():
+        if line.startswith("worktree "):
+            current_wt = line.removeprefix("worktree ").strip()
+        elif line.startswith("branch ") and current_wt is not None:
+            ref = line.removeprefix("branch ").strip()
+            result[ref] = current_wt
+        elif line == "":
+            current_wt = None
+    return result
+
+
+def matches_any_glob(path: str, globs: tuple[str, ...] | list[str]) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    for pattern in globs:
+        if fnmatch.fnmatch(path, pattern) or fnmatch.fnmatch(name, pattern):
+            return True
+        if "**/" in pattern and fnmatch.fnmatch(path, pattern.replace("**/", "")):
+            return True
+    return False
+
+
+def parse_attestation_note(raw: str, expected_tree: str) -> dict[str, Any]:
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise TideError(f"Attestation note on {expected_tree} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise TideError(f"Attestation note on {expected_tree} must be a JSON object")
+    if type(data.get("schema")) is not int or data.get("schema") != ATTESTATION_SCHEMA:
+        raise TideError(f"Unsupported attestation schema: {data.get('schema')!r}")
+    if data.get("state") != "success":
+        raise TideError(f"Attestation state is not 'success': {data.get('state')!r}")
+    if data.get("tree") != expected_tree:
+        raise TideError(
+            f"Attestation tree mismatch: note={data.get('tree')!r}, expected={expected_tree!r}"
+        )
+    tier = data.get("tier")
+    if tier not in TIER_RANK:
+        raise TideError(f"Invalid attestation tier: {tier!r}")
+    commands = data.get("commands")
+    if not isinstance(commands, list) or not commands:
+        raise TideError("Attestation contains no executed commands")
+    for entry in commands:
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("cmd"), str)
+            or not entry["cmd"].strip()
+            or type(entry.get("rc")) is not int
+            or entry.get("rc") != 0
+        ):
+            raise TideError(f"Attestation contains invalid or failing command entry: {entry!r}")
+    return data
+
+
+def read_tree_attestation(repo: Path, tree_sha: str) -> dict[str, Any]:
+    proc = run_git(repo, ["notes", f"--ref={NOTES_REF}", "show", tree_sha], check=False)
+    if proc.returncode != 0:
+        raise TideError(
+            f"No attestation note found for tree {tree_sha} under {NOTES_REF}. "
+            "Run `tide gate` on this tree first."
+        )
+    raw = proc.stdout.decode("utf-8", errors="replace").strip()
+    return parse_attestation_note(raw, tree_sha)
+
+
+def emit_output(payload: dict[str, Any], human_lines: list[str], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        for line in human_lines:
+            print(line)
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: gate
+# ---------------------------------------------------------------------------
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    repo = resolve_repo_root(args.repo)
+    if not args.cmd:
+        raise TideError("At least one --cmd is required")
+
+    commit_sha, tree_sha = resolve_commit_and_tree(repo, args.ref)
+    head_proc = run_git(repo, ["rev-parse", "--verify", "HEAD^{commit}"], check=False)
+    head_sha = head_proc.stdout.decode("utf-8", errors="replace").strip() if head_proc.returncode == 0 else ""
+
+    temp_wt_dir: tempfile.TemporaryDirectory[str] | None = None
+    exec_cwd = repo
+    try:
+        if commit_sha == head_sha:
+            if not is_working_tree_clean(repo):
+                raise TideError(
+                    "Working tree has uncommitted changes. Commit or stash before attesting HEAD^{tree}."
+                )
+        else:
+            temp_wt_dir = tempfile.TemporaryDirectory(prefix="tide-gate-wt-")
+            wt_path = Path(temp_wt_dir.name) / "checkout"
+            run_git(repo, ["worktree", "add", "--detach", str(wt_path), commit_sha])
+            exec_cwd = wt_path
+
+        results: list[dict[str, Any]] = []
+        for command in args.cmd:
+            t0 = time.monotonic()
+            proc = subprocess.run(
+                command,
+                shell=True,
+                cwd=str(exec_cwd),
+                capture_output=True,
+                text=True,
+            )
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            entry = {
+                "cmd": command,
+                "rc": proc.returncode,
+                "duration_ms": elapsed_ms,
+            }
+            results.append(entry)
+            if proc.returncode != 0:
+                payload = {
+                    "ok": False,
+                    "tier": args.tier,
+                    "commit": commit_sha,
+                    "tree": tree_sha,
+                    "failed_command": command,
+                    "returncode": proc.returncode,
+                    "stdout_tail": proc.stdout[-2000:],
+                    "stderr_tail": proc.stderr[-2000:],
+                    "commands": results,
+                }
+                human = [
+                    f"[FAIL] gate command failed (rc={proc.returncode}, {elapsed_ms}ms): {command}",
+                ]
+                if proc.stdout.strip():
+                    human.append("--- stdout (tail) ---\n" + proc.stdout[-1500:].rstrip())
+                if proc.stderr.strip():
+                    human.append("--- stderr (tail) ---\n" + proc.stderr[-1500:].rstrip())
+                human.append("No attestation note written.")
+                emit_output(payload, human, args.json)
+                return 1
+
+        if exec_cwd == repo and not is_working_tree_clean(repo):
+            raise TideError(
+                "Gate commands left uncommitted modifications in the working tree; refusing to attest."
+            )
+
+        note_payload = {
+            "schema": ATTESTATION_SCHEMA,
+            "state": "success",
+            "tier": args.tier,
+            "tree": tree_sha,
+            "commit": commit_sha,
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "commands": results,
+        }
+        note_json = json.dumps(note_payload, separators=(",", ":"), ensure_ascii=False)
+        run_git(repo, ["notes", f"--ref={NOTES_REF}", "add", "-f", "-m", note_json, tree_sha])
+
+        human = [
+            f"[OK] Attested tree {tree_sha} (commit {commit_sha[:12]}, tier={args.tier})",
+            f"     Notes ref: {NOTES_REF}",
+        ]
+        for r in results:
+            human.append(f"     - (rc=0, {r['duration_ms']}ms) {r['cmd']}")
+        emit_output({"ok": True, **note_payload}, human, args.json)
+        return 0
+    finally:
+        if temp_wt_dir is not None:
+            wt_path = Path(temp_wt_dir.name) / "checkout"
+            run_git(repo, ["worktree", "remove", "--force", str(wt_path)], check=False)
+            temp_wt_dir.cleanup()
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: compose (linear rebase onto target into preview ref)
+# ---------------------------------------------------------------------------
+
+
+def cmd_compose(args: argparse.Namespace) -> int:
+    repo = resolve_repo_root(args.repo)
+    if not args.refs:
+        raise TideError("At least one branch/ref is required for compose")
+
+    onto_sha = git_text(repo, ["rev-parse", "--verify", f"{args.onto}^{{commit}}"])
+    into_short = args.into.removeprefix("refs/heads/")
+    onto_short = args.onto.removeprefix("refs/heads/")
+    if into_short == onto_short:
+        raise TideError(f"--into ({into_short}) must differ from --onto ({onto_short})")
+
+    into_ref = f"refs/heads/{into_short}"
+    wt_branches = checked_out_worktree_branches(repo)
+    if into_ref in wt_branches:
+        raise TideError(
+            f"Ref '{into_short}' is currently checked out in worktree {wt_branches[into_ref]}; "
+            "switch off or remove that worktree before composing."
+        )
+
+    old_into_proc = run_git(repo, ["rev-parse", "--verify", f"{into_ref}^{{commit}}"], check=False)
+    old_into_sha = (
+        old_into_proc.stdout.decode("utf-8", errors="replace").strip()
+        if old_into_proc.returncode == 0
+        else ZERO_OID
+    )
+
+    resolved_inputs: list[tuple[str, str, list[str]]] = []
+    for ref in args.refs:
+        ref_sha = git_text(repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"])
+        base_sha = git_text(repo, ["merge-base", onto_sha, ref_sha])
+        commits_raw = git_text(repo, ["rev-list", "--reverse", f"{base_sha}..{ref_sha}"])
+        commits = [c for c in commits_raw.splitlines() if c]
+        if not commits:
+            raise TideError(f"Ref {ref} has no commits ahead of {args.onto}")
+        resolved_inputs.append((ref, ref_sha, commits))
+
+    temp_wt_dir = tempfile.TemporaryDirectory(prefix="tide-compose-wt-")
+    wt_path = Path(temp_wt_dir.name) / "checkout"
+    replayed: list[dict[str, str]] = []
+    try:
+        run_git(repo, ["worktree", "add", "--detach", str(wt_path), onto_sha])
+        for ref, _ref_sha, commits in resolved_inputs:
+            for csha in commits:
+                cp = run_git(wt_path, ["cherry-pick", csha], check=False)
+                if cp.returncode != 0:
+                    run_git(wt_path, ["cherry-pick", "--abort"], check=False)
+                    err = cp.stderr.decode("utf-8", errors="replace").strip()
+                    raise TideError(
+                        f"Linear composition conflict on ref '{ref}' at commit {csha[:12]}. "
+                        f"Return this unit to its builder for rebase.\n{err}"
+                    )
+                new_sha = git_text(wt_path, ["rev-parse", "HEAD"])
+                replayed.append({"source_ref": ref, "original": csha, "replayed": new_sha})
+
+        tip_sha = git_text(wt_path, ["rev-parse", "HEAD"])
+        tip_tree = git_text(wt_path, ["rev-parse", f"{tip_sha}^{{tree}}"])
+        # CAS update-ref protects against concurrent moves of into_ref
+        run_git(repo, ["update-ref", into_ref, tip_sha, old_into_sha])
+
+        payload = {
+            "ok": True,
+            "onto": args.onto,
+            "onto_sha": onto_sha,
+            "into": into_ref,
+            "tip_commit": tip_sha,
+            "tip_tree": tip_tree,
+            "replayed_commits": replayed,
+        }
+        human = [
+            f"[OK] Linearly composed {len(resolved_inputs)} ref(s) ({len(replayed)} commit(s)) into {into_ref}",
+            f"     Tip commit: {tip_sha[:12]} | Tip tree: {tip_tree}",
+            "     Next: run `tide gate --ref " + into_short + " --tier release --cmd ...` to attest the composed tip.",
+        ]
+        emit_output(payload, human, args.json)
+        return 0
+    finally:
+        run_git(repo, ["worktree", "remove", "--force", str(wt_path)], check=False)
+        temp_wt_dir.cleanup()
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: promote
+# ---------------------------------------------------------------------------
+
+
+def is_ref_incorporated(repo: Path, cand_sha: str, branch_sha: str) -> bool:
+    """Return True if branch_sha is an ancestor of cand_sha or patch-equivalent via git cherry."""
+    anc = run_git(repo, ["merge-base", "--is-ancestor", branch_sha, cand_sha], check=False)
+    if anc.returncode == 0:
+        return True
+    cherry_proc = run_git(repo, ["cherry", cand_sha, branch_sha], check=True)
+    cherry_out = cherry_proc.stdout.decode("utf-8", errors="replace").strip()
+    lines = [line for line in cherry_out.splitlines() if line.strip()]
+    if not lines:
+        return True
+    return all(line.startswith("-") for line in lines)
+
+
+def validate_cleanup_refs(
+    repo: Path,
+    target_branch: str,
+    cand_sha: str,
+    raw_refs: list[str],
+) -> list[str]:
+    """Pre-validate all cleanup branches BEFORE advancing main so promote stays atomic."""
+    wt_branches = checked_out_worktree_branches(repo)
+    seen: set[str] = set()
+    to_delete: list[str] = []
+    for ref_name in raw_refs:
+        full_ref = ref_name if ref_name.startswith("refs/heads/") else f"refs/heads/{ref_name}"
+        short_name = full_ref.removeprefix("refs/heads/")
+        if short_name in seen or short_name == target_branch:
+            continue
+        seen.add(short_name)
+        if not (short_name == "preview" or short_name.startswith("tide/")):
+            raise TideError(
+                f"Refusing to delete non-TideFrame branch '{short_name}' during cleanup."
+            )
+        chk = run_git(repo, ["rev-parse", "--verify", f"{full_ref}^{{commit}}"], check=False)
+        if chk.returncode != 0:
+            continue
+        branch_sha = chk.stdout.decode("utf-8", errors="replace").strip()
+        if not is_ref_incorporated(repo, cand_sha, branch_sha):
+            raise TideError(
+                f"Refusing to delete unpromoted branch '{short_name}' ({branch_sha[:12]}): "
+                f"it has commits not incorporated into {cand_sha[:12]}."
+            )
+        if full_ref in wt_branches:
+            raise TideError(
+                f"Cannot delete branch '{short_name}' because it is checked out in worktree "
+                f"{wt_branches[full_ref]}. Remove that worktree first."
+            )
+        to_delete.append(short_name)
+    return to_delete
+
+
+def cmd_promote(args: argparse.Namespace) -> int:
+    repo = resolve_repo_root(args.repo)
+    target_branch = args.target
+    target_sha = git_text(repo, ["rev-parse", "--verify", f"refs/heads/{target_branch}^{{commit}}"])
+    cand_sha, cand_tree = resolve_commit_and_tree(repo, args.ref)
+
+    if cand_sha == target_sha:
+        raise TideError(
+            f"Ref '{args.ref}' points to the same commit as '{target_branch}' ({target_sha[:12]})."
+        )
+
+    anc = run_git(repo, ["merge-base", "--is-ancestor", target_sha, cand_sha], check=False)
+    if anc.returncode != 0:
+        raise TideError(
+            f"Ref '{args.ref}' ({cand_sha[:12]}) is not a fast-forward descendant of '{target_branch}' ({target_sha[:12]}). "
+            "Rebase/compose linearly onto target and re-run `tide gate` on the new tip."
+        )
+
+    note = read_tree_attestation(repo, cand_tree)
+    note_tier = note["tier"]
+    req_tier = args.require_tier
+    if TIER_RANK[note_tier] < TIER_RANK[req_tier]:
+        raise TideError(
+            f"Attestation tier '{note_tier}' on tree {cand_tree} is below required tier '{req_tier}'. "
+            "Re-run `tide gate --tier release` or pass --require-tier preview explicitly."
+        )
+
+    commits_raw = git_text(repo, ["rev-list", "--oneline", f"{target_sha}..{cand_sha}"])
+    commits_list = [line for line in commits_raw.splitlines() if line]
+
+    cleanup_plan: list[str] = []
+    if args.cleanup:
+        cleanup_plan = validate_cleanup_refs(
+            repo, target_branch, cand_sha, [args.ref, *args.cleanup_ref]
+        )
+
+    cleaned_refs: list[str] = []
+    if not args.dry_run:
+        if not is_working_tree_clean(repo):
+            raise TideError(
+                f"Working tree in {repo} has uncommitted changes; refusing to promote onto '{target_branch}'."
+            )
+        current_branch = git_text(repo, ["symbolic-ref", "--short", "HEAD"], check=False)
+        if current_branch != target_branch:
+            raise TideError(
+                f"Current checkout is on '{current_branch or 'DETACHED'}', not '{target_branch}'. "
+                f"Run from the '{target_branch}' checkout."
+            )
+        run_git(repo, ["merge", "--ff-only", cand_sha])
+
+        for short_name in cleanup_plan:
+            run_git(repo, ["branch", "-D", short_name])
+            cleaned_refs.append(short_name)
+
+    payload = {
+        "ok": True,
+        "dry_run": args.dry_run,
+        "target": target_branch,
+        "previous_commit": target_sha,
+        "promoted_commit": cand_sha,
+        "tree": cand_tree,
+        "tier": note_tier,
+        "required_tier": req_tier,
+        "timestamp": note.get("timestamp"),
+        "commands": note["commands"],
+        "commits": commits_list,
+        "cleaned_branches": cleaned_refs,
+    }
+    mode = "DRY-RUN VERIFIED" if args.dry_run else "PROMOTED (--ff-only, local-only)"
+    human = [
+        f"[OK] {mode}: {target_branch} {target_sha[:12]} -> {cand_sha[:12]}",
+        f"     Tree: {cand_tree} | Tier: {note_tier} (required: {req_tier}) | Attested: {note.get('timestamp')}",
+        f"     Executed gate commands ({len(note['commands'])}):",
+    ]
+    for entry in note["commands"]:
+        dur = entry.get("duration_ms")
+        dur_s = f", {dur}ms" if dur is not None else ""
+        human.append(f"       - (rc=0{dur_s}) {entry['cmd']}")
+    human.append(f"     Commits ({len(commits_list)}):")
+    for c in commits_list:
+        human.append(f"       * {c}")
+    if cleaned_refs:
+        human.append(f"     Cleaned local branches: {', '.join(cleaned_refs)}")
+    emit_output(payload, human, args.json)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: delta (computed ebbing acceptance oracle)
+# ---------------------------------------------------------------------------
+
+
+def parse_expect_spec(spec: str) -> tuple[str, re.Pattern[str], str | None]:
+    if "=" not in spec:
+        raise TideError(
+            f"Invalid --expect-decrease '{spec}'. Expected format: label=regex or label=regex::glob"
+        )
+    label, rest = spec.split("=", 1)
+    label = label.strip()
+    if not label:
+        raise TideError(f"Empty label in --expect-decrease '{spec}'")
+    glob_filter: str | None = None
+    if "::" in rest:
+        regex_str, glob_filter = rest.rsplit("::", 1)
+        glob_filter = glob_filter.strip() or None
+    else:
+        regex_str = rest
+    try:
+        pattern = re.compile(regex_str)
+    except re.error as exc:
+        raise TideError(f"Invalid regex in --expect-decrease '{spec}': {exc}") from exc
+    return label, pattern, glob_filter
+
+
+def read_tracked_blobs(
+    repo: Path,
+    ref: str,
+    paths: list[str],
+) -> dict[str, bytes]:
+    if not paths:
+        return {}
+    batch_input = "".join(f"{ref}:{p}\n" for p in paths).encode("utf-8")
+    proc = run_git(repo, ["cat-file", "--batch"], input_bytes=batch_input)
+    buf = proc.stdout
+    pos = 0
+    idx = 0
+    buf_len = len(buf)
+    blobs: dict[str, bytes] = {}
+    while pos < buf_len and idx < len(paths):
+        nl = buf.find(b"\n", pos)
+        if nl == -1:
+            break
+        header = buf[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        path = paths[idx]
+        idx += 1
+        if header.endswith(" missing"):
+            continue
+        parts = header.split()
+        if len(parts) < 3:
+            continue
+        size = int(parts[2])
+        blobs[path] = buf[pos : pos + size]
+        pos += size + 1  # trailing LF
+    return blobs
+
+
+def list_tracked_paths(repo: Path, ref: str) -> list[str]:
+    raw_tree = run_git(repo, ["ls-tree", "-r", "-z", "--name-only", ref]).stdout
+    return [p.decode("utf-8", errors="replace") for p in raw_tree.split(b"\x00") if p]
+
+
+def is_binary_blob(blob: bytes) -> bool:
+    return b"\x00" in blob[:8192]
+
+
+def count_inventory_at_ref(
+    repo: Path,
+    ref: str,
+    specs: list[tuple[str, re.Pattern[str], str | None]],
+) -> dict[str, int]:
+    """Count inventory across EVERY tracked text blob (filtered ONLY by spec glob, never excluded globs)."""
+    counts = {label: 0 for label, _, _ in specs}
+    if not specs:
+        return counts
+
+    paths = list_tracked_paths(repo, ref)
+    candidate_paths = [
+        p for p in paths if any(gf is None or matches_any_glob(p, [gf]) for _, _, gf in specs)
+    ]
+    blobs = read_tracked_blobs(repo, ref, candidate_paths)
+    for path, blob in blobs.items():
+        if is_binary_blob(blob):
+            continue
+        text = blob.decode("utf-8", errors="replace")
+        for label, pattern, gf in specs:
+            if gf is None or matches_any_glob(path, [gf]):
+                counts[label] += len(pattern.findall(text))
+    return counts
+
+
+def detect_smuggled_files(
+    repo: Path,
+    base_ref: str,
+    head_ref: str,
+    excluded_globs: list[str],
+    specs: list[tuple[str, re.Pattern[str], str | None]],
+) -> list[str]:
+    """Fail closed if any counted text file at base became excluded-glob/binary at head,
+    or if a rename/copy moved a file out of a scoped --expect-decrease inventory glob."""
+    raw = run_git(
+        repo,
+        [
+            "-c",
+            "diff.renames=true",
+            "-c",
+            "core.quotepath=false",
+            "diff-tree",
+            "-r",
+            "-M",
+            "--name-status",
+            "-z",
+            base_ref,
+            head_ref,
+        ],
+    ).stdout
+    tokens = raw.split(b"\x00")
+    pairs: list[tuple[str, str, str]] = []  # (status, base_path, head_path)
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        i += 1
+        if not tok:
+            continue
+        status = tok.decode("utf-8", errors="replace")
+        if status.startswith(("R", "C")):
+            if i + 1 < len(tokens):
+                old_p = tokens[i].decode("utf-8", errors="replace")
+                new_p = tokens[i + 1].decode("utf-8", errors="replace")
+                i += 2
+                pairs.append((status, old_p, new_p))
+        else:
+            if i < len(tokens):
+                p = tokens[i].decode("utf-8", errors="replace")
+                i += 1
+                if status in ("M", "T"):
+                    pairs.append((status, p, p))
+
+    if not pairs:
+        return []
+
+    base_paths = sorted({bp for _, bp, _ in pairs})
+    head_paths = sorted({hp for _, _, hp in pairs})
+    base_blobs = read_tracked_blobs(repo, base_ref, base_paths)
+    head_blobs = read_tracked_blobs(repo, head_ref, head_paths)
+
+    violations: list[str] = []
+    for status, bp, hp in pairs:
+        b_blob = base_blobs.get(bp)
+        h_blob = head_blobs.get(hp)
+        if b_blob is None or h_blob is None or is_binary_blob(b_blob):
+            continue
+        if not matches_any_glob(bp, excluded_globs):
+            if matches_any_glob(hp, excluded_globs):
+                violations.append(
+                    f"counted text file '{bp}' renamed into excluded glob '{hp}'"
+                )
+            elif is_binary_blob(h_blob):
+                violations.append(
+                    f"counted text file '{bp}' turned into binary blob at '{hp}'"
+                )
+        if status.startswith(("R", "C")):
+            for label, pattern, gf in specs:
+                if gf is not None and matches_any_glob(bp, [gf]) and not matches_any_glob(hp, [gf]):
+                    if pattern.search(b_blob.decode("utf-8", errors="replace")):
+                        violations.append(
+                            f"file '{bp}' matching inventory '{label}' [{gf}] renamed outside scope to '{hp}'"
+                        )
+    return violations
+
+
+def compute_numstat(
+    repo: Path,
+    base_ref: str,
+    head_ref: str,
+    excluded_globs: list[str],
+) -> tuple[int, int, list[str], list[dict[str, Any]]]:
+    raw = run_git(
+        repo,
+        [
+            "-c",
+            "diff.renames=true",
+            "-c",
+            "diff.mnemonicPrefix=false",
+            "-c",
+            "core.quotepath=false",
+            "diff-tree",
+            "-r",
+            "-M",
+            "--numstat",
+            "-z",
+            base_ref,
+            head_ref,
+        ],
+    ).stdout
+    tokens = raw.split(b"\x00")
+    added = 0
+    deleted = 0
+    excluded_files: list[str] = []
+    counted_files: list[dict[str, Any]] = []
+
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        i += 1
+        if not tok:
+            continue
+        parts = tok.split(b"\t", 2)
+        if len(parts) < 3:
+            continue
+        a_b, d_b, path_b = parts
+        if path_b == b"":
+            # Rename entry in -z mode: next two NUL tokens are old_path, new_path
+            if i + 1 < len(tokens):
+                path_b = tokens[i + 1]
+                i += 2
+        path = path_b.decode("utf-8", errors="replace")
+        if a_b == b"-" or d_b == b"-":
+            excluded_files.append(path)
+            continue
+        if matches_any_glob(path, excluded_globs):
+            excluded_files.append(path)
+            continue
+        a = int(a_b)
+        d = int(d_b)
+        added += a
+        deleted += d
+        counted_files.append({"path": path, "added": a, "deleted": d, "net": a - d})
+    return added, deleted, excluded_files, counted_files
+
+
+def cmd_delta(args: argparse.Namespace) -> int:
+    repo = resolve_repo_root(args.repo)
+    requested_base_sha, _ = resolve_commit_and_tree(repo, args.base)
+    head_sha, _ = resolve_commit_and_tree(repo, args.head)
+
+    # Always compare against merge-base(base, head) so a stale branch never steals credit
+    # for lines or inventory sites added to base after the branch forked.
+    mb_proc = run_git(repo, ["merge-base", requested_base_sha, head_sha], check=False)
+    if mb_proc.returncode != 0:
+        raise TideError(
+            f"No common merge-base between --base ({args.base}) and --head ({args.head})."
+        )
+    effective_base_sha = mb_proc.stdout.decode("utf-8", errors="replace").strip()
+
+    excluded_globs = list(DEFAULT_EXCLUDED_GLOBS) + list(args.exclude or [])
+    specs = [parse_expect_spec(s) for s in (args.expect_decrease or [])]
+
+    smuggled = detect_smuggled_files(repo, effective_base_sha, head_sha, excluded_globs, specs)
+    added, deleted, excluded_files, counted_files = compute_numstat(
+        repo, effective_base_sha, head_sha, excluded_globs
+    )
+    net = added - deleted
+
+    before_counts = count_inventory_at_ref(repo, effective_base_sha, specs)
+    after_counts = count_inventory_at_ref(repo, head_sha, specs)
+
+    inventory_results: list[dict[str, Any]] = []
+    inventories_passed = True
+    for label, _, gf in specs:
+        b = before_counts[label]
+        a = after_counts[label]
+        passed_item = (b > 0) and (a < b)
+        if not passed_item:
+            inventories_passed = False
+        inventory_results.append(
+            {
+                "label": label,
+                "glob": gf,
+                "before": b,
+                "after": a,
+                "delta": a - b,
+                "ok": passed_item,
+            }
+        )
+
+    reasons: list[str] = []
+    if smuggled:
+        for violation in smuggled:
+            reasons.append(f"evasion blocked: {violation}")
+
+    if specs:
+        net_ok = (net <= 0) or args.allow_growth
+        if not net_ok:
+            reasons.append(f"net diff is +{net} (must be <= 0 unless --allow-growth)")
+        if not inventories_passed:
+            reasons.append("one or more pre-registered inventories did not strictly decrease")
+        ok = (not smuggled) and net_ok and inventories_passed
+    else:
+        net_ok = (net < 0) or args.allow_growth
+        if not net_ok:
+            reasons.append(
+                f"net diff is {net:+d} (pure deletion without --expect-decrease must be < 0 unless --allow-growth)"
+            )
+        ok = (not smuggled) and net_ok
+
+    payload = {
+        "ok": ok,
+        "requested_base": requested_base_sha,
+        "effective_base": effective_base_sha,
+        "head": head_sha,
+        "added": added,
+        "deleted": deleted,
+        "net": net,
+        "allow_growth": args.allow_growth,
+        "files_counted": len(counted_files),
+        "excluded_files": excluded_files,
+        "smuggled_violations": smuggled,
+        "inventories": inventory_results,
+        "reasons": reasons,
+    }
+    status = "PASS" if ok else "FAIL"
+    base_note = (
+        f"{effective_base_sha[:12]} (merge-base of {args.base})"
+        if effective_base_sha != requested_base_sha
+        else effective_base_sha[:12]
+    )
+    human = [
+        f"[{status}] delta {base_note}..{head_sha[:12]}: +{added} / -{deleted} (net {net:+d}, {len(counted_files)} files; tests included)",
+    ]
+    if excluded_files:
+        human.append(f"     Excluded generated/binary files ({len(excluded_files)}): {', '.join(excluded_files[:6])}")
+    for inv in inventory_results:
+        mark = "ok" if inv["ok"] else "FAIL"
+        scope = f" [{inv['glob']}]" if inv["glob"] else ""
+        human.append(
+            f"     Inventory '{inv['label']}'{scope}: {inv['before']} -> {inv['after']} ({inv['delta']:+d}) [{mark}]"
+        )
+    for reason in reasons:
+        human.append(f"     Reason: {reason}")
+    emit_output(payload, human, args.json)
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------------------
+# Subcommand: stats (Git-only outcome oracle)
+# ---------------------------------------------------------------------------
+
+
+def collect_attested_trees(repo: Path) -> dict[str, dict[str, Any]]:
+    proc = run_git(repo, ["notes", f"--ref={NOTES_REF}", "list"], check=False)
+    if proc.returncode != 0:
+        return {}
+    attested: dict[str, dict[str, Any]] = {}
+    for line in proc.stdout.decode("utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        _note_blob, target_obj = parts
+        otype = git_text(repo, ["cat-file", "-t", target_obj], check=False)
+        if otype != "tree":
+            continue
+        raw = git_text(repo, ["notes", f"--ref={NOTES_REF}", "show", target_obj], check=False)
+        try:
+            parsed = json.loads(raw)
+            tier = parsed.get("tier", "unknown") if isinstance(parsed, dict) else "legacy"
+        except json.JSONDecodeError:
+            m = re.search(r"tier=(\S+)", raw)
+            tier = m.group(1) if m else "legacy"
+        attested[target_obj] = {"tier": tier}
+    return attested
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    repo = resolve_repo_root(args.repo)
+    rev_spec = args.range if args.range else args.ref
+    excluded_globs = list(DEFAULT_EXCLUDED_GLOBS) + list(args.exclude or [])
+
+    # Scan merge commits to map merged branch tips to phases for historical repos
+    merge_raw = run_git(
+        repo,
+        ["log", "--no-show-signature", "--merges", "--format=%H%x1f%P%x1f%s%x1e", rev_spec],
+    ).stdout.decode("utf-8", errors="replace")
+    tip_phase_from_merge: dict[str, str] = {}
+    for rec in merge_raw.split("\x1e"):
+        rec = rec.strip("\r\n")
+        if not rec:
+            continue
+        parts = rec.split("\x1f")
+        if len(parts) < 3:
+            continue
+        _msha, parents_s, subj = parts[:3]
+        m = MERGE_TIDE_BRANCH_RE.search(subj)
+        if m:
+            phase = m.group(1)
+            parents = parents_s.split()
+            if len(parents) >= 2:
+                tip_phase_from_merge[parents[1]] = phase
+
+    # Walk all non-merge commits using Git's native trailer parser (never matches prose body!)
+    log_raw = run_git(
+        repo,
+        [
+            "log",
+            "--no-show-signature",
+            "--no-merges",
+            "--format=%H%x1f%s%x1f%(trailers:key=Phase,valueonly,separator=%x20)%x1f%(trailers:key=Unit-ID,valueonly,separator=%x20)%x1e",
+            rev_spec,
+        ],
+    ).stdout.decode("utf-8", errors="replace")
+
+    attested_trees = collect_attested_trees(repo)
+    phases: dict[str, dict[str, Any]] = {
+        p: {"units": 0, "added": 0, "deleted": 0, "net": 0, "net_negative": 0, "non_growth": 0}
+        for p in ("rising", "ebbing", "hotfix", "untagged")
+    }
+    ebbing_unit_details: list[dict[str, Any]] = []
+    total_commits = 0
+
+    for rec in log_raw.split("\x1e"):
+        rec = rec.strip("\r\n")
+        if not rec:
+            continue
+        parts = rec.split("\x1f")
+        if len(parts) < 4:
+            continue
+        sha, subj, phase_trailer, unit_trailer = parts[:4]
+        total_commits += 1
+
+        phase_tokens = [t.strip().lower() for t in phase_trailer.split() if t.strip()]
+        valid_phase = next((t for t in reversed(phase_tokens) if t in ("rising", "ebbing", "hotfix")), None)
+        if valid_phase is not None:
+            phase = valid_phase
+        elif sha in tip_phase_from_merge:
+            phase = tip_phase_from_merge[sha]
+        else:
+            phase = "untagged"
+
+        pcheck = run_git(repo, ["rev-parse", "--verify", f"{sha}^1"], check=False)
+        if pcheck.returncode == 0:
+            added, deleted, _, _ = compute_numstat(repo, f"{sha}^1", sha, excluded_globs)
+        else:
+            empty_tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+            added, deleted, _, _ = compute_numstat(repo, empty_tree, sha, excluded_globs)
+        net = added - deleted
+
+        bucket = phases[phase]
+        bucket["units"] += 1
+        bucket["added"] += added
+        bucket["deleted"] += deleted
+        bucket["net"] += net
+        if net < 0:
+            bucket["net_negative"] += 1
+        if net <= 0:
+            bucket["non_growth"] += 1
+
+        if phase == "ebbing":
+            unit_id = unit_trailer.strip() or subj[:40]
+            ebbing_unit_details.append(
+                {
+                    "commit": sha[:12],
+                    "unit_id": unit_id,
+                    "added": added,
+                    "deleted": deleted,
+                    "net": net,
+                }
+            )
+
+    all_trees_raw = git_text(repo, ["log", "--no-show-signature", "--format=%T", rev_spec])
+    reachable_trees = set(all_trees_raw.splitlines())
+    reachable_attested = sorted(t for t in reachable_trees if t in attested_trees)
+
+    tide_units = phases["rising"]["units"] + phases["ebbing"]["units"] + phases["hotfix"]["units"]
+    ebbing_units = phases["ebbing"]["units"]
+    ebbing_neg_rate = (
+        round(phases["ebbing"]["net_negative"] / ebbing_units, 4) if ebbing_units else None
+    )
+    ebbing_non_growth_rate = (
+        round(phases["ebbing"]["non_growth"] / ebbing_units, 4) if ebbing_units else None
+    )
+    hotfix_rate = round(phases["hotfix"]["units"] / tide_units, 4) if tide_units else None
+    promotion_events = len(reachable_attested)
+    units_per_promotion = (
+        round(tide_units / promotion_events, 2) if (tide_units and promotion_events) else None
+    )
+
+    payload = {
+        "ok": True,
+        "repo": str(repo),
+        "rev_spec": rev_spec,
+        "total_non_merge_commits": total_commits,
+        "tide_units": tide_units,
+        "phases": phases,
+        "ebbing_net_negative_rate": ebbing_neg_rate,
+        "ebbing_non_growth_rate": ebbing_non_growth_rate,
+        "hotfix_rate": hotfix_rate,
+        "promotion_events_observed": promotion_events,
+        "attested_trees_reachable": len(reachable_attested),
+        "units_per_promotion": units_per_promotion,
+        "ebbing_units": ebbing_unit_details,
+    }
+    human = [
+        f"TideFrame Outcome Stats ({repo.name}, rev={rev_spec})",
+        f"  Total non-merge commits: {total_commits} | TideFrame-tagged units: {tide_units}",
+        f"  Attested trees reachable: {len(reachable_attested)} | Units/attested promotion: {units_per_promotion}",
+        "  By phase (excluding binary/lockfiles; tests included):",
+    ]
+    for p in ("rising", "ebbing", "hotfix", "untagged"):
+        b = phases[p]
+        human.append(
+            f"    {p:8s}: {b['units']:3d} units | +{b['added']:6d} / -{b['deleted']:6d} (net {b['net']:+7d})"
+        )
+    if ebbing_units:
+        human.append(
+            f"  Ebbing net-negative rate (<0): {phases['ebbing']['net_negative']}/{ebbing_units} ({ebbing_neg_rate * 100:.1f}%)"
+            f" | non-growth (<=0): {phases['ebbing']['non_growth']}/{ebbing_units} ({ebbing_non_growth_rate * 100:.1f}%)"
+        )
+    if tide_units:
+        human.append(
+            f"  Hotfix share of TideFrame units: {phases['hotfix']['units']}/{tide_units} ({hotfix_rate * 100:.1f}%)"
+        )
+    emit_output(payload, human, args.json)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# CLI Entrypoint
+# ---------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tide",
+        description="TideFrame executable workflow layer (gate, compose, promote, delta, stats).",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_gate = sub.add_parser("gate", help="Run native gate commands and attest HEAD^{tree}.")
+    p_gate.add_argument("--tier", choices=("preview", "release"), default="release")
+    p_gate.add_argument("--cmd", action="append", required=True, help="Gate command to run (repeatable).")
+    p_gate.add_argument("--ref", default="HEAD", help="Git ref to test and attest (default: HEAD).")
+    p_gate.add_argument("--repo", default=".", help="Path inside target Git repository.")
+    p_gate.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    p_gate.set_defaults(func=cmd_gate)
+
+    p_comp = sub.add_parser("compose", help="Linearly replay 1+ refs onto base into preview ref.")
+    p_comp.add_argument("refs", nargs="+", help="Ordered unit refs to replay linearly.")
+    p_comp.add_argument("--onto", default="main", help="Base branch to replay onto (default: main).")
+    p_comp.add_argument("--into", default="preview", help="Target composed ref (default: preview).")
+    p_comp.add_argument("--repo", default=".", help="Path inside target Git repository.")
+    p_comp.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    p_comp.set_defaults(func=cmd_compose)
+
+    p_prom = sub.add_parser("promote", help="Verify tree attestation and fast-forward local main.")
+    p_prom.add_argument("ref", help="Candidate branch/ref to promote.")
+    p_prom.add_argument("--target", default="main", help="Local target branch (default: main).")
+    p_prom.add_argument(
+        "--require-tier",
+        choices=("preview", "release"),
+        default="release",
+        help="Minimum attestation tier required (default: release).",
+    )
+    p_prom.add_argument("--dry-run", action="store_true", help="Verify attestation without mutating target.")
+    p_prom.add_argument("--cleanup", action="store_true", help="Delete merged tide/* or preview ref after promotion.")
+    p_prom.add_argument(
+        "--cleanup-ref",
+        action="append",
+        default=[],
+        help="Additional tide/* ref to delete after promotion (repeatable).",
+    )
+    p_prom.add_argument("--repo", default=".", help="Path inside target Git repository.")
+    p_prom.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    p_prom.set_defaults(func=cmd_promote)
+
+    p_delta = sub.add_parser("delta", help="Computed subtraction oracle for ebbing units.")
+    p_delta.add_argument("--base", required=True, help="Base Git ref (e.g. main).")
+    p_delta.add_argument("--head", default="HEAD", help="Head Git ref (default: HEAD).")
+    p_delta.add_argument(
+        "--expect-decrease",
+        action="append",
+        default=[],
+        help="Target inventory spec: label=regex or label=regex::glob (repeatable).",
+    )
+    p_delta.add_argument("--allow-growth", action="store_true", help="Human-authorized exception to <=0 / <0 check.")
+    p_delta.add_argument("--exclude", action="append", default=[], help="Extra glob to exclude (repeatable).")
+    p_delta.add_argument("--repo", default=".", help="Path inside target Git repository.")
+    p_delta.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    p_delta.set_defaults(func=cmd_delta)
+
+    p_stats = sub.add_parser("stats", help="Compute TideFrame outcome metrics purely from Git history.")
+    p_stats.add_argument("--ref", default="HEAD", help="Branch/ref to analyze (default: HEAD).")
+    p_stats.add_argument("--range", default=None, help="Optional git rev-range (overrides --ref).")
+    p_stats.add_argument("--exclude", action="append", default=[], help="Extra glob to exclude (repeatable).")
+    p_stats.add_argument("--repo", default=".", help="Path inside target Git repository.")
+    p_stats.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    p_stats.set_defaults(func=cmd_stats)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except TideError as exc:
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        else:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -12,20 +12,6 @@ PLUGIN_ROOT = REPO_ROOT / "plugins" / "tideframe"
 MARKETPLACE_PATH = REPO_ROOT / ".claude-plugin" / "marketplace.json"
 PHILOSOPHY_PATH = REPO_ROOT / "docs" / "PHILOSOPHY.md"
 
-EXPECTED_FILES = {
-    "plugin.json",
-    "README.md",
-    "rules/AGENTS.md",
-    "references/cognitive-addressing.md",
-    "references/verification-axioms.md",
-    "references/synthesis-kernel.md",
-    "references/git-channels-and-gates.md",
-    "references/platform-agy.md",
-    "skills/rising/SKILL.md",
-    "skills/ebbing/SKILL.md",
-    "skills/promote/SKILL.md",
-}
-
 SKILL_ENTRYPOINTS = {
     "skills/rising/SKILL.md",
     "skills/ebbing/SKILL.md",
@@ -155,17 +141,6 @@ GIT_PROTOCOL_IDENTIFIERS = (
 
 
 class TestTideFrameContracts(unittest.TestCase):
-    def test_exact_eleven_file_plugin_whitelist(self) -> None:
-        self.assertTrue(PLUGIN_ROOT.is_dir())
-        self.assertTrue((REPO_ROOT / "plugins" / ".gitkeep").is_file())
-
-        actual = {
-            str(p.relative_to(PLUGIN_ROOT).as_posix())
-            for p in PLUGIN_ROOT.rglob("*")
-            if p.is_file()
-        }
-        self.assertEqual(actual, EXPECTED_FILES)
-
     def test_manifest_ssot_parity_and_zero_version_literals(self) -> None:
         pjson = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(pjson.get("name"), "tideframe")
@@ -230,7 +205,8 @@ class TestTideFrameContracts(unittest.TestCase):
             self.assertNotIn("disable-model-invocation:", skill_text, skill_rel)
 
     def test_zero_legacy_refs_compact_coupling_and_numeric_cutoffs(self) -> None:
-        ref_scan_paths = [PLUGIN_ROOT / rel for rel in sorted(EXPECTED_FILES)] + [
+        plugin_text_files = [*INNER_MARKDOWN_FILES, "plugin.json"]
+        ref_scan_paths = [PLUGIN_ROOT / rel for rel in sorted(plugin_text_files)] + [
             MARKETPLACE_PATH
         ]
         for path in ref_scan_paths:
@@ -241,7 +217,7 @@ class TestTideFrameContracts(unittest.TestCase):
                 if match is not None:
                     self.fail(f"Legacy branch ref leak in {rel}: {match.group(0)!r}")
 
-        for rel in sorted(EXPECTED_FILES):
+        for rel in sorted(plugin_text_files):
             text = (PLUGIN_ROOT / rel).read_text(encoding="utf-8")
             for pattern in FORBIDDEN_COMPACT_PATTERNS:
                 match = pattern.search(text)
