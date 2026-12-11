@@ -22,7 +22,7 @@ Use standard technical terms with hard negative boundaries. Reject vague prose c
 ## Axis 2 — Axiomatic Independence, `Ablate ⊥ Harden` & Four-Rung Reuse-First Ladder
 
 1. **Suh Independence & Information Axioms**:
-   - **Independence Axiom**: Partition work units and module boundaries so each functional requirement maps to an independent control lever without hidden cross-unit coupling.
+   - **Independence Axiom**: Partition work units and module boundaries so each functional requirement maps to an independent control lever without hidden cross-unit coupling (design matrix diagonal or triangular, never coupled).
    - **Information Axiom**: Among designs that satisfy all Invariants, select the design with minimum information content (lowest accidental complexity, fewest moving parts, highest determinism).
 2. **Orthogonal Dual: `Ablate ⊥ Harden`**:
    - **`Ablate` (Subtract Accidental Complexity)**: Delete code, wrappers, feature flags, config knobs, indirections, or prose rules whose removal breaks zero Invariants.
@@ -44,7 +44,7 @@ Use standard technical terms with hard negative boundaries. Reject vague prose c
    - **Hard Negative Boundary**: Self-reported prose summaries or unverified mental simulations never count as verification.
 2. **Hexagonal Port Testing & Two-Edit Behavioral Test Litmus**:
    - Verify core domain logic against real lightweight doubles at external hexagonal ports (in-memory SQLite, temporary directories, loopback sockets, deterministic fake CLI binaries).
-   - **Hard Negative Boundary (Mocking)**: Never mock core business logic, never patch internal private methods to manufacture passing tests, and never freeze global system clocks when an injectable clock port can isolate time deterministically.
+   - **Hard Negative Boundary (Mocking)**: Never mock core business logic, never patch internal symbols to manufacture passing tests, and never freeze global clocks or let assertions race wall-clock timing; synchronize on explicit events or an injectable clock port.
    - **Two-Edit Behavioral Test Litmus**: Every **behavioral test** MUST satisfy two conjunctive criteria:
      1. *Behavior-Break Sensitivity*: Breaking the external contract or observable behavior MUST cause the test to fail.
      2. *Internal-Refactor Invariance*: Refactoring internal implementation details while preserving every observable outcome MUST keep the test passing.

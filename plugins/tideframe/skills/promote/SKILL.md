@@ -68,5 +68,5 @@ Before mutating any branch ref, directly inspect objective repository state (Run
 
 Whenever `refs/heads/main` promotion closes a delivery wave:
 
-1. Optionally perform a lightweight read-only scan of the newly promoted churn hotspots and `refs/heads/tide/quarantine/*` history for clear contract-preserving compaction opportunities (dead symbols or retired compatibility shims, coupling drift, non-behavioral brittle tests, or recurring defect classes ready to sink into `L0` guards and delete redundant prose reminders).
+1. Optionally perform a lightweight read-only scan of the newly promoted churn hotspots and `refs/heads/tide/quarantine/*` history for clear contract-preserving compaction opportunities (across ebbing D1–D7 dimensions).
 2. Present a concise, read-only candidate list so the human can choose whether to invoke `ebbing` next — never start `ebbing` mutations automatically during `promote`.

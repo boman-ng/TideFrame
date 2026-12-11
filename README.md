@@ -37,7 +37,7 @@ TideFrame/
 
 | Plugin | Version | Skills | Description | Path |
 | --- | --- | --- | --- | --- |
-| `tideframe` | `0.3.2` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
+| `tideframe` | `0.3.3` | `rising`, `ebbing`, `promote` | Dual-phase AI-Native software evolution framework uniting Cognitive Addressing, Axiomatic Verification, and three clock-aligned skills (rising, ebbing, promote) over tide/* Git channels, L0-L4 content-addressed tree-hash attestations, and zero-trust objective proof. | [plugins/tideframe](./plugins/tideframe/README.md) |
 
 ## Philosophy & External Engineering Priors
 

@@ -22,12 +22,9 @@ Whenever work is delegated to workers or subagents across any domain:
    - Never hardcode arbitrary line-count or character-count budgets into the protocol; the Coordinator selects the exact objective schema suited to each task.
    - Prohibit unsolicited subjective narration, conversational filler, or inline raw log dumps — write detailed diagnostic or test logs to a file path and return only the path pointer.
 2. **Zero-Trust Objective Verification & Anti-Oracle-Gaming**:
-   - The Coordinator MUST NEVER read a worker's raw conversation transcript or accept subjective prose claims (Rung 1) as proof of correctness.
+   - Enforce zero-trust verification boundaries (no transcript reads, no Rung 1 prose proof) per [verification-axioms.md](./verification-axioms.md) Axis 3.3.
    - Treat every worker signal strictly as an **untrusted wake-up hook or pointer**. Before accepting, integrating, or promoting any output, the Coordinator independently verifies objective ground truth directly against the repository and deterministic gate artifacts (`git rev-parse`, Commit Trailers, `git diff --stat`, gate exit status/manifests, artifact checksums, or cited `file:line` locations).
-   - **Anti-Oracle-Gaming Diff Inspection**: During direct Coordinator diff review, explicitly verify test changes against [verification-axioms.md](./verification-axioms.md) Axis 3:
-     1. External hexagonal ports use real lightweight doubles (never mocked core logic or frozen global clocks),
-     2. Zero assertion weakening, skipping, tolerance widening, or deletion outside the three contract-authorized boundaries defined in [verification-axioms.md](./verification-axioms.md) Axis 3 (`rising`/`hotfix` contract updates, itemized `ebbing` D5 purification, `ebbing` D6 scar removal), and
-     3. Zero newly introduced behavioral change-detector tests, prose lexical proxies, or `L0`-redundant duplicate guards (preserving legitimate structural guard tests per Axis 3).
+   - **Anti-Oracle-Gaming Diff Inspection**: During direct Coordinator diff review, verify test diffs against every Hard Negative Boundary in [verification-axioms.md](./verification-axioms.md) Axis 3.2–3.3.
 
 ---
 
