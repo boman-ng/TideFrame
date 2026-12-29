@@ -161,6 +161,11 @@ class Terminal:
         self.loop = asyncio.get_running_loop()
         self.writable = asyncio.Event()
 
+    def dimensions(self, query: dict[str, list[str]]) -> tuple[int, int]:
+        cols = dimension(query.get("cols", [str(self.args.cols)])[0])
+        rows = dimension(query.get("rows", [str(self.args.rows)])[0])
+        return cols, rows
+
     async def start(self) -> None:
         self.cursor_hidden = False
         self.alt_screen = False
@@ -395,33 +400,23 @@ class Stage:
                 path.read_bytes(),
                 mimetypes.guess_type(path)[0] or "text/plain",
             )
-        elif url.path in ("/", "/ws"):
-            await self.project(reader, writer, url.path, query, headers)
+        elif url.path == "/":
+            self.page(writer, query)
+        elif url.path == "/ws" and self.term:
+            cols, rows = self.term.dimensions(query)
+            if headers.get("origin", self.url) != self.url:
+                reply(writer, HTTPStatus.FORBIDDEN, b"Forbidden")
+                return
+            await self.term.attach(writer, cols, rows, query.get("reset") == ["1"], handshake(headers))
+            await self.term.interact(reader, writer)
         else:
             reply(writer, HTTPStatus.NOT_FOUND, b"Not found")
 
-    async def project(
-        self,
-        reader: Reader,
-        writer: Writer,
-        path: str,
-        query: dict[str, list[str]],
-        headers: dict[str, str],
-    ) -> None:
+    def page(self, writer: Writer, query: dict[str, list[str]]) -> None:
         content = self.content
-        if term := self.term:
-            cols = dimension(query.get("cols", [str(term.args.cols)])[0])
-            rows = dimension(query.get("rows", [str(term.args.rows)])[0])
+        if self.term:
+            cols, rows = self.term.dimensions(query)
             content = content.replace("COLS", str(cols)).replace("ROWS", str(rows))
-            if path == "/ws":
-                if headers.get("origin", self.url) != self.url:
-                    reply(writer, HTTPStatus.FORBIDDEN, b"Forbidden")
-                    return
-                await term.attach(
-                    writer, cols, rows, query.get("reset") == ["1"], handshake(headers)
-                )
-                await term.interact(reader, writer)
-                return
         effect = "grayscale(1)" if query.get("grayscale") == ["1"] else "none"
         reply(
             writer,

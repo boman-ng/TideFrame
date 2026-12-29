@@ -162,23 +162,27 @@ def layout(state: Record, nodes: dict[str, Record], edges: list[Record]) -> None
         parents = nodes[target]["parents"]
         if source not in parents:
             parents.append(source)
-        links[source, target] = edge
-    for node in nodes.values():
-        kind = node.get("edge_kind", "normal")
-        if kind != "normal":
-            extra = {"label": node["edge_label"]} if node.get("edge_label") else {}
-            for parent in node["parents"]:
-                links.setdefault(
-                    (parent, node["id"]), {"from": parent, "to": node["id"], "kind": kind, **extra}
-                )
     graph = TopologicalSorter[str]()
     for key, node in nodes.items():
+        if node["parents"] and ("edge_kind" in node or "edge_label" in node):
+            new_kind = node.pop("edge_kind", None)
+            new_label = node.pop("edge_label", None)
+            for parent in node["parents"]:
+                previous = links.pop((parent, key), {})
+                kind = new_kind or previous.get("kind", "normal")
+                label = new_label
+                if label is None and new_kind != "normal":
+                    label = previous.get("label")
+                if kind != "normal" or label:
+                    extra = {"label": label} if label else {}
+                    links[parent, key] = {"from": parent, "to": key, "kind": kind, **extra}
         require(set(node["parents"]) <= nodes.keys(), f"Unknown parent of {key}")
         graph.add(key, *node["parents"])
     for key in graph.static_order():
         node = nodes[key]
         minimum = max((nodes[p]["wave"] + 1 for p in node["parents"]), default=0)
         node["wave"] = max(node.get("wave", 0), minimum)
+    links.update({(e["from"], e["to"]): e for e in edges})
     state.update(nodes=list(nodes.values()), edges=list(links.values()))
 
 
@@ -217,13 +221,9 @@ def update(state: Record, fields: Record) -> None:
 
 def finalize(state: Record, fields: Record) -> None:
     totals(state, fields.get("head_sha") or head(state["repo"]))
-    closed = {(edge["from"], edge["to"]): edge.get("kind") for edge in state["edges"]}
+    done = {n["id"] for n in state["nodes"] if n["status"] == "done"}
     resolved = {
-        parent
-        for n in state["nodes"]
-        if n["status"] == "done"
-        for parent in n["parents"]
-        if (closed.get((parent, n["id"])) or n.get("edge_kind")) == "causal_fix"
+        e["from"] for e in state["edges"] if e.get("kind") == "causal_fix" and e["to"] in done
     }
     failed = any(
         n["status"] in ("failed", "rolled_back") and n["id"] not in resolved for n in state["nodes"]
@@ -288,6 +288,9 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
     with locked(run):
         create = command == "init" or (command == "batch" and not path.exists())
         state: Record = {} if create else json.loads(path.read_text(encoding="utf-8"))
+        if command == "clean" and state["status"] in FINAL:
+            yield state
+            return
         out = (
             Path(fields.get("out_dir") or Path(fields.get("repo", ".")) / ".agent/voyages")
             if create
@@ -298,7 +301,7 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
             if create:
                 state = initialize(run, out, fields)
             yield state
-            publish(path, state, create or command == "finalize")
+            publish(path, state, create or command in ("clean", "finalize"))
 
 
 def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> str | None:
@@ -307,11 +310,7 @@ def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> st
     if run is None or not (run / "voyage.json").is_file():
         return None
     try:
-        if action is None:
-            current = json.loads((run / "voyage.json").read_text(encoding="utf-8"))
-            if current.get("status") in FINAL:
-                return current.get("html_path")
-        with edit(run, "node" if action else "finalize", {}) as state:
+        with edit(run, "node" if action else "clean", {}) as state:
             if action:
                 action(state)
             elif state["status"] not in FINAL:
@@ -322,49 +321,15 @@ def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> st
         return None
 
 
-def integration(
-    state: Record,
-    args: argparse.Namespace,
-    branch: str,
-    span: str,
-    sha: str,
-    failure: str | None = None,
-) -> None:
-    short = re.sub(r"^(?:t3|wip)/", "", branch) or args.worktree.name
-    running = [n["id"] for n in state["nodes"] if n["status"] == "running"]
-    key = args.node_id or (running[0] if short not in running and len(running) == 1 else short)
-    existing = next((n for n in state["nodes"] if n["id"] == key), dict[str, Any]())
-    node: Record = {"id": key, "role": existing.get("role", "Implementer")}
-    if "title" not in existing:
-        node["title"] = f"Integrate {short}"
-    if failure is not None:
-        node.update(
-            status="rolled_back",
-            excerpt=failure.encode()[-LIMIT:].decode(errors="ignore"),
-            verdict="Slice integration or gate check failed; rolled back.\n"
-            "Worktree retained for diagnosis.",
-        )
-    else:
-        counts, paths = diff(state["repo"], span)
-        checked = args.check_cmd is not None
-        if checked:
-            paths.insert(0, f"Gate passed · {args.check_cmd}\n")
-        node.update(
-            status="done",
-            sha=sha[:7],
-            rung="R4" if checked else "R2",
-            excerpt="\n".join(paths),
-            **counts,
-        )
-        node["verdict"] = (
-            args.verdict
-            or existing.get("verdict")
-            or (
-                f"Integrated changes across {counts['files']} file(s)."
-                + ("\nSlice gate check passed." if checked else "")
-            )
-        )
-        totals(state, sha[:7])
+def running_ids(state: Record) -> list[str]:
+    return [n["id"] for n in state["nodes"] if n["status"] == "running"]
+
+
+def record(state: Record, node: Record, **defaults: str) -> None:
+    existing = next((n for n in state["nodes"] if n["id"] == node["id"]), {})
+    for field, value in defaults.items():
+        if field not in existing:
+            node.setdefault(field, value)
     update(state, {"nodes": [node]})
 
 
@@ -691,8 +656,7 @@ function connect() {
   for (const n of nodes.values()) for (const from of n.parents) {
     outgoing.get(from).push(n.id);
     const e = overrides.get(JSON.stringify([from,n.id]));
-    edges.push({from,to:n.id,kind:e?.kind ?? n.edge_kind ?? "normal",
-                label:e?.label ?? n.edge_label});
+    edges.push({from,to:n.id,kind:e?.kind ?? "normal",label:e?.label});
   }
 }
 function header() {

@@ -96,9 +96,7 @@ class Report:
             f"{high} high-likelihood P1 item(s) queued for triage.",
             "excerpt": "\n".join(details),
         }
-        if not any(n["id"] == key for n in state["nodes"]):
-            node.update(title="Static Verification", role="Static Verifier")
-        voyage_log.update(state, {"nodes": [node]})
+        voyage_log.record(state, node, title="Static Verification", role="Static Verifier")
 
 
 def parse(text: str, expected: str | None) -> Report:

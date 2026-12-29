@@ -116,40 +116,31 @@ def validate_markdown_links(
                 errors.append(f"{rel_md}:{lineno}: broken relative link '{raw_target}'")
 
 
-def validate_python_file(py_path: Path, repo_root: Path, errors: list[str]) -> None:
-    rel_py = py_path.relative_to(repo_root)
-    try:
-        source = py_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        errors.append(f"{rel_py}: unreadable Python file: {exc}")
-        return
-    try:
-        compile(source, str(rel_py), "exec")
-    except SyntaxError as exc:
-        errors.append(f"{rel_py}:{exc.lineno or 1}: Python syntax error: {exc.msg}")
-
-
 def validate_leaks_and_python(repo_root: Path, errors: list[str]) -> None:
     skills_root = (repo_root / "skills").resolve()
     for path in sorted(repo_root.rglob("*")):
-        rel_parts = path.relative_to(repo_root).parts
+        rel_path = path.relative_to(repo_root)
         if path.is_dir():
             if path.name == "__pycache__" and path.resolve().is_relative_to(skills_root):
-                errors.append(f"{path.relative_to(repo_root)}: __pycache__ residue inside skills/")
+                errors.append(f"{rel_path}: __pycache__ residue inside skills/")
             continue
-        if not path.is_file() or any(part in SKIP_SCAN_DIRS for part in rel_parts):
+        if not path.is_file() or any(part in SKIP_SCAN_DIRS for part in rel_path.parts):
             continue
 
         is_in_skills = path.resolve().is_relative_to(skills_root)
-        if path.suffix == ".py":
-            validate_python_file(path, repo_root, errors)
-
         try:
             text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        except (OSError, UnicodeDecodeError) as exc:
+            if path.suffix == ".py":
+                errors.append(f"{rel_path}: unreadable Python file: {exc}")
+            elif isinstance(exc, OSError):
+                errors.append(f"{rel_path}: unreadable file: {exc}")
             continue
-
-        rel_path = path.relative_to(repo_root)
+        if path.suffix == ".py":
+            try:
+                compile(text, str(rel_path), "exec")
+            except SyntaxError as exc:
+                errors.append(f"{rel_path}:{exc.lineno or 1}: Python syntax error: {exc.msg}")
         for lineno, line in enumerate(text.splitlines(), start=1):
             if HOST_PATH_RE.search(line):
                 errors.append(f"{rel_path}:{lineno}: absolute host path leak detected")
@@ -208,8 +199,12 @@ def validate_skills(repo_root: Path, errors: list[str]) -> None:
         scripts_dir = entry / "scripts"
         if scripts_dir.is_dir():
             for script in sorted(scripts_dir.glob("*.py")):
-                first_line = script.read_text(encoding="utf-8").splitlines()[:1]
-                if not first_line or not first_line[0].startswith("#!"):
+                try:
+                    with script.open("rb") as stream:
+                        first_line = stream.readline()
+                except OSError:
+                    continue  # The syntax scan reports unreadable scripts.
+                if not first_line.startswith(b"#!"):
                     errors.append(f"{script.relative_to(repo_root)}:1: missing Python shebang")
         skill_dirs.append(entry)
 
@@ -230,7 +225,7 @@ def validate_repo(repo_root: Path) -> list[str]:
     if not root_readme.is_file():
         errors.append("missing required 'README.md'")
     else:
-        validate_markdown_links(root_readme, repo_root, errors, boundary_root=repo_root)
+        validate_markdown_links(root_readme, repo_root, errors)
 
     philosophy = repo_root / "docs" / "PHILOSOPHY.md"
     if not philosophy.is_file():
@@ -240,7 +235,7 @@ def validate_repo(repo_root: Path) -> list[str]:
     if docs_dir.is_dir():
         for md_file in sorted(docs_dir.rglob("*.md")):
             if md_file.is_file():
-                validate_markdown_links(md_file, repo_root, errors, boundary_root=repo_root)
+                validate_markdown_links(md_file, repo_root, errors)
 
     validate_leaks_and_python(repo_root, errors)
     return errors

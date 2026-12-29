@@ -15,6 +15,9 @@ from tempfile import TemporaryFile
 sys.dont_write_bytecode = True
 
 import voyage_log  # noqa: E402
+from voyage_log import require  # noqa: E402
+
+EPHEMERAL = ("t3/", "wip/")
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 DISPOSABLE_DIRS = ("scratch", "base-skill", "home_*", "world_*", "sandbox*", "tmp*", "__pycache__")
@@ -34,11 +37,6 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
         check=check,
     )
     return result.stdout.removesuffix("\n")
-
-
-def require(condition: bool, message: str) -> None:
-    if not condition:
-        raise ValueError(message)
 
 
 def worktrees(repo: Path) -> list[Path]:
@@ -110,6 +108,47 @@ def land(repo: Path, original: str, commits: list[str], args: argparse.Namespace
         raise
 
 
+def integration(
+    state: voyage_log.Record,
+    args: argparse.Namespace,
+    branch: str,
+    span: str,
+    sha: str,
+    failure: str | None = None,
+) -> None:
+    short = branch.split("/", 1)[1] if branch.startswith(EPHEMERAL) else branch or args.worktree.name
+    running = voyage_log.running_ids(state)
+    key = args.node_id or (running[0] if len(running) == 1 else short)
+    node: voyage_log.Record = {"id": key}
+    defaults = {"role": "Implementer", "title": f"Integrate {short}"}
+    if failure is not None:
+        node.update(
+            status="rolled_back",
+            excerpt=failure.encode()[-voyage_log.LIMIT:].decode(errors="ignore"),
+            verdict="Slice integration or gate check failed; rolled back.\n"
+            "Worktree retained for diagnosis.",
+        )
+    else:
+        counts, paths = voyage_log.diff(state["repo"], span)
+        checked = args.check_cmd is not None
+        if checked:
+            paths.insert(0, f"Gate passed · {args.check_cmd}\n")
+        node.update(
+            status="done",
+            sha=sha[:7],
+            rung="R4" if checked else "R2",
+            excerpt="\n".join(paths),
+            **counts,
+        )
+        if args.verdict:
+            node["verdict"] = args.verdict
+        defaults["verdict"] = f"Integrated changes across {counts['files']} file(s)." + (
+            "\nSlice gate check passed." if checked else ""
+        )
+        voyage_log.totals(state, sha[:7])
+    voyage_log.record(state, node, **defaults)
+
+
 def integrate(repo: Path, args: argparse.Namespace) -> None:
     wt: Path = args.worktree.resolve()
     branch = check_checkout(repo, wt)
@@ -127,13 +166,11 @@ def integrate(repo: Path, args: argparse.Namespace) -> None:
         failure = reason or str(error) or type(error).__name__
         voyage_log.hook(
             args.run_dir,
-            lambda state: voyage_log.integration(state, args, branch, span, original, failure),
+            lambda state: integration(state, args, branch, span, original, failure),
         )
         raise
     new_head = git(repo, "rev-parse", "HEAD")
-    voyage_log.hook(
-        args.run_dir, lambda state: voyage_log.integration(state, args, branch, span, new_head)
-    )
+    voyage_log.hook(args.run_dir, lambda state: integration(state, args, branch, span, new_head))
     require(git(wt, "rev-parse", "HEAD") == head, f"Worktree HEAD changed: {wt}")
     require(not git(wt, "status", "--porcelain"), f"Worktree changed: {wt}")
     git(repo, "worktree", "remove", "--force", str(wt))
@@ -205,7 +242,7 @@ def assert_clean(repo: Path, run_dir: Path | None) -> None:
     git(repo, "worktree", "prune")
     trees = worktrees(repo)
     branches = git(
-        repo, "branch", "--list", "--format=%(refname:short)", "t3/*", "wip/*"
+        repo, "branch", "--list", "--format=%(refname:short)", *(prefix + "*" for prefix in EPHEMERAL)
     ).splitlines()
     dirty = [line for line in git(repo, "status", "--porcelain").splitlines() if line]
     procs = live_run_dir_procs(run_dir) if run_dir and run_dir.exists() else []
