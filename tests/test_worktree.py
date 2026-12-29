@@ -59,8 +59,8 @@ class IntegrationTests(unittest.TestCase):
         self.git("-C", self.wt, "add", "feature")
         self.git("-C", self.wt, "commit", "-m", subject)
 
-    def integrate(self, *args: str | Path, code: int = 0) -> str:
-        return self.cli("integrate", "--worktree", self.wt, *args, code=code)
+    def integrate(self, *args: str | Path, node_id: str = "feature", code: int = 0) -> str:
+        return self.cli("integrate", "--worktree", self.wt, "--node-id", node_id, *args, code=code)
 
     def node(self) -> dict[str, str]:
         (node,) = json.loads((self.run_dir / "trace.json").read_text())["nodes"]
@@ -91,16 +91,58 @@ class IntegrationTests(unittest.TestCase):
         node = self.node()
         self.assertEqual((node["status"], node["level"], node["sha"]), ("done", "L4", head[:7]))
 
-    def register_running(self) -> None:
+    def register_running(self, node_id: str = "feature") -> None:
         self.execute(
             SCRIPTS / "trace.py",
             "node",
             "--run-dir",
             self.run_dir,
             "--id",
-            "feature",
+            node_id,
             "--status",
             "running",
+        )
+
+    def test_hidden_untracked_file_blocks_integration_and_clean(self) -> None:
+        self.prepare()
+        self.git("config", "status.showUntrackedFiles", "no")
+        patch = self.repo / "user.patch"
+        patch.write_text("keep")
+        error = self.integrate("--check-cmd", "touch gate.out && exit 9", code=1)
+        self.assertIn(f"Dirty checkout: {self.repo}", error)
+        self.assert_retained()
+        self.assertIn("dirty: ?? user.patch", self.cli("clean", code=1))
+        self.assertEqual(patch.read_text(), "keep")
+
+    def test_integration_requires_node_id_before_landing(self) -> None:
+        self.prepare()
+        error = self.cli("integrate", "--worktree", self.wt, code=2)
+        self.assertIn("--node-id", error)
+        self.assertIn("Missing --node-id", self.integrate(node_id="  ", code=1))
+        self.assert_retained()
+
+    def test_retry_uses_registered_id_instead_of_branch_name(self) -> None:
+        self.prepare()
+        self.git("-C", self.wt, "branch", "-m", "t3/uuid")
+        self.register_running("slice-a")
+        error = self.integrate("--owned", "other", node_id="slice-a", code=1)
+        self.assertIn("Outside --owned: feature", error)
+        self.integrate("--owned", "feature", node_id="slice-a")
+        self.cli("clean")
+        state = json.loads((self.run_dir / "trace.json").read_text())
+        (node,) = state["nodes"]
+        self.assertEqual((node["id"], node["status"]), ("slice-a", "done"))
+        self.assertEqual(state["status"], "completed")
+
+    def test_parallel_integration_updates_only_selected_node(self) -> None:
+        self.prepare()
+        self.register_running("slice-a")
+        self.register_running("slice-b")
+        self.integrate(node_id="slice-b")
+        state = json.loads((self.run_dir / "trace.json").read_text())
+        self.assertCountEqual(
+            [(n["id"], n["status"]) for n in state["nodes"]],
+            [("slice-a", "running"), ("slice-b", "done")],
         )
 
     def test_outside_ownership_rejected(self) -> None:

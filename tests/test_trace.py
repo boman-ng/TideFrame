@@ -94,6 +94,13 @@ class TraceTests(unittest.TestCase):
         self.trace("finalize")
         self.assertEqual(self.exclude.read_text(), "")
 
+    def test_running_node_blocks_completion(self) -> None:
+        self.init()
+        self.trace("node", "--id", "slice", "--status", "running")
+        self.assertEqual(self.trace("finalize")["status"], "failed")
+        self.trace("node", "--id", "slice", "--status", "done")
+        self.assertEqual(self.trace("finalize")["status"], "completed")
+
     def test_waves_and_resolution_require_completed_causal_fix(self) -> None:
         start = self.init()
         self.assertEqual(start["base_sha"], self.git("rev-parse", "HEAD")[:7])

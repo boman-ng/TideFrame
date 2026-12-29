@@ -58,12 +58,20 @@ def worktrees(repo: Path) -> list[Path]:
     return [Path(f.removeprefix("worktree ")) for f in fields if f.startswith("worktree ")]
 
 
+def dirty(path: Path) -> list[str]:
+    return [
+        line
+        for line in git(path, "status", "--porcelain", "--untracked-files=all").splitlines()
+        if line
+    ]
+
+
 def check_checkout(repo: Path, wt: Path) -> str:
     require(wt.is_dir(), f"Worktree does not exist: {wt}")
     root = Path(git(repo, "rev-parse", "--show-toplevel"))
     require(wt != root and wt in worktrees(repo)[1:], f"Not a separate linked worktree: {wt}")
     for path in (wt, repo):
-        require(not git(path, "status", "--porcelain"), f"Dirty checkout: {path}")
+        require(not dirty(path), f"Dirty checkout: {path}")
     for state in ("CHERRY_PICK_HEAD", "sequencer", "rebase-merge", "rebase-apply", "MERGE_HEAD"):
         path = git(repo, "rev-parse", "--path-format=absolute", "--git-path", state)
         require(not Path(path).exists(), f"Git operation in progress: {state}")
@@ -134,8 +142,7 @@ def integration(
     short = (
         branch.split("/", 1)[1] if branch.startswith(EPHEMERAL) else branch or args.worktree.name
     )
-    running = trace.running_ids(state)
-    key = args.node_id or (running[0] if len(running) == 1 else short)
+    key = args.node_id
     node: trace.Record = {"id": key}
     defaults = {"role": "Implementer", "title": f"Integrate {short}"}
     if failure is not None:
@@ -167,6 +174,7 @@ def integration(
 
 
 def integrate(repo: Path, args: argparse.Namespace) -> None:
+    require(bool(args.node_id.strip()), "Missing --node-id")
     wt: Path = args.worktree.resolve()
     branch = check_checkout(repo, wt)
     original = git(repo, "rev-parse", "HEAD")
@@ -189,7 +197,7 @@ def integrate(repo: Path, args: argparse.Namespace) -> None:
     new_head = git(repo, "rev-parse", "HEAD")
     trace.hook(args.run_dir, lambda state: integration(state, args, branch, span, new_head))
     require(git(wt, "rev-parse", "HEAD") == head, f"Worktree HEAD changed: {wt}")
-    require(not git(wt, "status", "--porcelain"), f"Worktree changed: {wt}")
+    require(not dirty(wt), f"Worktree changed: {wt}")
     git(repo, "worktree", "remove", "--force", str(wt))
     removed = str(wt)
     if branch and branch != "main" and git(repo, "branch", "--list", branch):
@@ -265,11 +273,11 @@ def clean(repo: Path, run_dir: Path | None) -> None:
         "--format=%(refname:short)",
         *(prefix + "*" for prefix in EPHEMERAL),
     ).splitlines()
-    dirty = [line for line in git(repo, "status", "--porcelain").splitlines() if line]
+    dirty_lines = dirty(repo)
     procs = live_run_dir_procs(run_dir) if run_dir and run_dir.exists() else []
     leaks = [f"worktree: {path}" for path in trees[1:]]
     leaks.extend(f"branch: {name}" for name in branches)
-    leaks.extend(f"dirty: {line}" for line in dirty)
+    leaks.extend(f"dirty: {line}" for line in dirty_lines)
     leaks.extend(procs)
     require(not leaks, "LEAKS:\n" + "\n".join(leaks))
     sys.stdout.write("CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true\n")
@@ -292,7 +300,7 @@ def main() -> int:
     pick.add_argument("--rewrite-message")
     pick.add_argument("--check-cmd")
     pick.add_argument("--log-file", type=Path)
-    pick.add_argument("--node-id")
+    pick.add_argument("--node-id", required=True)
     pick.add_argument("--verdict")
     args = parser.parse_args()
     try:

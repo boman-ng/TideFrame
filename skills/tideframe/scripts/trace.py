@@ -230,7 +230,8 @@ def finalize(state: Record, fields: Record) -> None:
         e["from"] for e in state["edges"] if e.get("kind") == "causal_fix" and e["to"] in done
     }
     failed = any(
-        n["status"] in ("failed", "rolled_back") and n["id"] not in resolved for n in state["nodes"]
+        n["status"] in ("failed", "rolled_back", "running") and n["id"] not in resolved
+        for n in state["nodes"]
     )
     state["status"] = fields.get("status") or ("failed" if failed else "completed")
     if fields.get("summary") is not None:
@@ -350,10 +351,6 @@ def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> st
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         sys.stderr.write(f"Trace update failed: {error}\n")
         return None
-
-
-def running_ids(state: Record) -> list[str]:
-    return [n["id"] for n in state["nodes"] if n["status"] == "running"]
 
 
 def record(state: Record, node: Record, **defaults: str) -> None:

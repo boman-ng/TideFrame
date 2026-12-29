@@ -76,7 +76,7 @@ Load matching contracts on demand at baseline or after Phase 3. Follow their ite
 From the main checkout, use [worktree.py](scripts/worktree.py) for each integration with synchronous tier1 (fast static and contract checks). Honor repository commit gates. Run the full suite once per final frozen SHA and supply `VERIFIED_BASELINE_GATES` to acceptance roles. Delegate long-running deployment and polling. Retain reports, remove disposable probe worktrees and branches, then end every track with `clean`. Require `CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true`.
 
 ```sh
-python3 -B "$SCRIPTS/worktree.py" integrate --worktree "<wt>" --owned "<slice>" --check-cmd "<tier1-gate-cmd>" --log-file "$TMPDIR/<slice>.log" --run-dir "$RUN_DIR"
+python3 -B "$SCRIPTS/worktree.py" integrate --worktree "<wt>" --node-id "<id>" --owned "<slice>" --check-cmd "<tier1-gate-cmd>" --log-file "$TMPDIR/<slice>.log" --run-dir "$RUN_DIR"
 python3 -B "$SCRIPTS/worktree.py" clean --run-dir "$RUN_DIR"
 ```
 
