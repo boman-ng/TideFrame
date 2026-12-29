@@ -1,0 +1,51 @@
+[project]
+name = "tideframe"
+version = "0.0.0"
+description = "Multi-agent software engineering coordination skill for T3 Code."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "ruff>=0.9",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+include = ["skills/**/*.py", "scripts/**/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "BLE",
+    "SIM",
+    "C4",
+    "PIE",
+    "RUF",
+    "PGH003",
+    "PGH004",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"skills/tideframe/scripts/*.py" = ["E402"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportUnnecessaryTypeIgnoreComment = "error"
+include = ["skills/tideframe/scripts", "scripts", "tests"]
+executionEnvironments = [
+    { root = "skills/tideframe", extraPaths = ["skills/tideframe"] },
+    { root = "." },
+]
