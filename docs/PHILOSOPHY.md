@@ -6,95 +6,90 @@ Requiring a human to inspect every generated line spends product judgment on
 reconstructing implementation details. Asking the authoring agent to review
 itself preserves the very assumptions most in need of challenge.
 
-TideFrame uses axioms to decide which judgments need distance and what counts
-as evidence. The division of labor follows from those distinctions.
-
 ## Three Constants
 
-### Taste is authored, not retrieved
+### Humans author taste
 
 A repository can reveal what a product does. It cannot decide whose time matters
 most or which risk is worth taking. Humans own direction, trade-offs, and risk
-appetite. Lived product judgment gives those choices meaning even when every
-available precedent points elsewhere.
+appetite, even when every available precedent points elsewhere.
 
-### Attention and epistemic independence degrade inside a single context
+### Attention and independence degrade in a single context
 
-Every discarded hypothesis competes with the facts that still matter. Worse,
-the reasoning that made a design feel inevitable also shapes what its author
+Every discarded hypothesis competes with the facts that still matter. The
+reasoning that made a design feel inevitable also shapes what its author
 thinks to test. A larger context can hold more history without making its
-author an impartial auditor of the assumptions embedded in that history.
+author an impartial auditor of that history.
 
 ### Nothing verifies itself
 
 A green mock can faithfully reproduce a misunderstanding shared with the code.
 A completed review proves that a review happened. Trust comes from independent
-attempts to falsify a claim at the outer entrypoint where it matters.
+attempts to falsify a claim where it matters.
 
 ## Core Theses
 
-### Sovereign intent, reality-first inquiry, and premise pushback
+### Intent and independent judgment
 
 The human owns the aim. The repository is the first witness for questions
-about the current system. Asking it first preserves human attention for choices
-that evidence cannot settle. If a requested remedy rests on a false premise,
-challenging that premise serves the underlying intent better than literal compliance.
+about the current system. Checking facts first preserves human attention for
+choices that evidence cannot settle and gives the Coordinator grounds to
+challenge a remedy that rests on a false premise.
 
-### Coordinator altitude and zero-trust heterogeneous verification
+The Coordinator weighs dependencies and risks. Fresh reviewers inherit verified
+facts and diffs while forming their own judgments.
 
-The coordinator needs a view of dependencies, competing claims, and unresolved
-risks. Owning the implementation pulls attention down into local decisions and
-creates a stake in their defense. Making and verifying deserve separate contexts.
-Verified facts and diffs can cross that boundary without the author's verdict.
-Different models can expose different blind spots. Silent model degradation
-changes the basis of trust without giving the human a chance to reconsider it.
+### Asymmetric model complementarity
 
-### In-loop lower-triangular simplification
+Model families differ in strengths, failure tendencies, and quota budgets.
+Independent structural review catches bloat that high-throughput coding and
+multimodal execution can miss. Fast read-only scouting preserves
+scarce deep-reasoning capacity for deadlocks over premises.
+
+### Simplification while the evidence is fresh
 
 Technical debt should not sleep overnight. By morning, another caller may
-already depend on the accidental structure, and the reason for it may be lost.
-The order is lower-triangular because each later judgment depends on earlier
-results and must preserve them. Behavior comes first. Net simplicity comes
-second, demonstrated by fewer dependencies or fewer states to understand
-while behavior holds. Independent verification comes third, against a frozen
-result. A separate cleanup calendar breaks that chain of evidence.
+already depend on the accidental structure. Build, Refactor, and Verify form
+a lower-triangular design. Each judgment depends on earlier results and must
+preserve them. Establish behavior, reduce the states and dependencies needed
+to explain it, then test the frozen result independently.
 
-### Outer-entrypoint falsification, perceptual truth, and double-loop revision
+### Public behavior and premise revision
 
-Static alarms are hypotheses. Treating every imaginable failure as probable
-burdens the system with defensive branches that obscure real failures.
-An independent expectation tested through a public command can expose a wiring
-error invisible to every component test. Human surfaces demand black-box
-evidence too. A saved draft that looks lost can make someone repeat an hour
-of work even when storage is flawless.
+Static alarms are hypotheses. A public command can expose a wiring error
+invisible to every component test. Perception matters too. A saved draft that
+looks lost can make someone repeat an hour of work even when storage is flawless.
 
-Single-loop fixes change the implementation under a fixed premise. When they
-stall, double-loop inquiry seeks an undercutting defeater, a fact that breaks
-the inference behind the fix. If two commands read different stores, a faster
-refresh cannot make one show the other's writes.
+Single-Loop fixes change the implementation under a fixed premise. When they
+stall, Double-Loop inquiry seeks a Premise Counterexample. If two commands read
+different stores, a faster refresh cannot make one show the other's writes.
 
-### Stateless trajectory-driven self-evolution
+### Operational hermeticity
 
-A causal execution trace reveals which decision changed the outcome. Its value
-lies in testing a lesson against orthogonal extremes of simplicity, empirical
-rigor, cognitive precision, convergence speed, isolation, and human control.
-Durable lessons belong in executable scripts and active contracts.
-An append-only ledger makes every future context pay to rediscover which lessons still apply.
+Engineering rigor includes the host machine. An isolated worktree protects
+source files while a private runtime directory keeps test data separate.
+Bounded process trees keep probes from outliving the run. Reclaiming ports
+and disposable artifacts protects live services and leaves the next run a
+clean starting point.
 
-## Biases & Costs
+### Learning from delivery
 
-- Independent orchestration spends extra compute. Explicit routing can halt
-  work when a provider or model is unavailable. We accept both costs to keep
-  the verification assumptions visible and prevent silent fallback.
-- In-loop refactoring adds delivery latency to limit rapid debt accumulation.
-- Executable scripts cost more to maintain and test than advisory prose. They
-  make repeated decisions observable and enforceable.
+An Execution Trace lets us ask which decision changed an outcome. A lesson
+that survives comparison belongs in the active contract or script. An
+append-only ledger makes every future reader rediscover which lessons apply.
+
+## Biases and Costs
+
+- Independent review spends compute. Explicit routing can halt work when a
+  provider is unavailable. Silent substitution would hide a change in trust.
+- Immediate refactoring adds latency to limit debt accumulation.
+- Executable checks cost more to maintain than advice but expose repeatable decisions.
 
 ## Falsification Conditions
 
-- Reconsider maker/verifier separation if blinded trials show self-review
-  catches as many seeded and real defects at equal cost across risk levels.
+- Reconsider independent review if blinded trials show self-review catches
+  as many seeded and real defects at equal cost across risk levels.
 - Relax heterogeneous routing if fresh contexts on one model consistently
   match mixed models on correlated misses, severity, and cost.
-- Defer refactoring if comparable projects doing scheduled cleanup sustain
-  lower total change time without higher coupling, rework, or escaped defects.
+- Defer refactoring if scheduled cleanup sustains lower total change time
+  without higher coupling, rework, or escaped defects.

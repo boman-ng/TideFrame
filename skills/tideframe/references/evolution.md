@@ -1,62 +1,44 @@
-# Recursive Self-Improvement (RSI)
+# Workflow Evolution
 
-Evolve `tideframe` through human-triggered, harnessing-level recursion over real execution trajectories while keeping model weights fixed and always-on context minimal.
-Never run RSI unprompted during ordinary delivery. Load and apply this protocol only when the human operator initiates retrospective review or skill evolution.
+Use this protocol only when a human requests a retrospective or workflow change. Never run it unprompted during ordinary delivery.
 
-## 1. The Six Orthogonal Extremes
+## Six Evaluation Dimensions
 
-Evaluate every diagnosis and proposed change against six mutually independent state variables. A valid improvement advances at least one extreme without degrading any other.
+Require evidence of improvement in at least one dimension without regression in the others.
 
-1. **Extreme Ontological Minimalism** (*Target Artifact Structure*)
-   Ablate before hardening. Prefer native runtime and dependency primitives over custom code. Enforce SSOT, deep modules with narrow interfaces, and code-as-fact without redundant commentary, dead paths, compensating patches, or tombstone guards. Require a [Net-Simplicity Proof](prompt_contracts.md#2-structural-reviewer).
-2. **Extreme Empirical Falsifiability** (*Behavioral Truth and Closure Depth*)
-   Process completion never implies outcome correctness. Falsify behavior through real outer entrypoints (`R4`/`R5`), reject low-likelihood speculative alarms that induce defensive bloat, and trip double-loop premise inspection when single-loop fixes fail to eliminate root causes permanently.
-3. **Extreme Cognitive Precision** (*Inter-Agent Epistemic Signal*)
-   Treat names as decompression pointers into pretrained model priors. Use canonical domain-standard English terminology, separate lifelong invariants from transient task state, supply zero-trust clean context stripped of author self-assessment, and forbid silent model fallback.
-4. **Extreme Kinetic Convergence** (*Coordination Dynamics*)
-   Route work to the lightest risk-proportional track, maintain Coordinator altitude, eliminate redundant gate reruns, and optimize for **Minimum-Round Root-Cause Convergence** over raw node counts, LOC volume, or multi-round single-loop whack-a-mole.
-5. **Extreme Operational Hermeticity** (*Execution Sandbox Boundary*)
-   Isolate and reclaim all execution side effects across Git worktrees and branches, private `0700 $RUN_DIR` directories, shared environments, OS process trees, transient cgroup scopes, and network ports. Leave live services and repositories untouched and residue-free.
-6. **Extreme Humane Sovereignty** (*Human–System Coupling*)
-   Serve both human counterparts coherently: deliver deference, single-locus clarity, sacred work protection, and psychophysical calm across human-facing surfaces (see [human_taste_axioms.md](../extensions/human_taste_axioms.md) when active), and give the human commander three-second causal legibility (`Voyage Log`), local reversible autonomy, and candid blind-spot disclosure that expands the Zone of Proximal Development (ZPD).
+1. **Structural Simplicity**. Apply the [engineering axioms](axioms.md) and require a [Net-Simplicity Proof](contracts.md#2-structural-reviewer).
+2. **Empirical Falsifiability**. Test claimed outcomes against independent expectations under the [Public-Entrypoint Rule](contracts.md#4-runtime-verifier). Cite [L4 or L5 evidence](axioms.md#evidence-levels).
+3. **Epistemic Precision**. Use standard names, separate enduring constraints from task state, and keep author judgments out of fresh reviews. Check for silent routing changes.
+4. **Convergence Efficiency**. Compare rounds to root-cause closure, redundant gates, and unnecessary dispatches at comparable risk.
+5. **Operational Hermeticity**. Check worktrees, branches, private directories, shared environments, process trees, scopes, and ports for leaks or effects on live services.
+6. **Human Ergonomics and Control**. Check user-facing flows against [ux_guidelines.md](../extensions/ux_guidelines.md). Can the operator follow cause and effect in the Execution Trace at a glance, identify blind spots, and retain control of irreversible choices?
 
-## 2. Four-Step Human-Driven Protocol
+## Inspect Execution Records
 
-### Step 1 · Trajectory Forensics and the `KEEP_BASE` Gate
+Create a private `0700` `$RUN_DIR`. Compare Execution Trace nodes in `.agent/traces/*.html`, run reports, delegated threads, and commit history. For multiple runs, use a read-only [Scout](../SKILL.md#model-routing-matrix). Consult the [Premise Advisor](contracts.md#6-premise-advisor) for recurring stalls.
 
-- Initialize a private `0700` `$RUN_DIR` before inspection.
-- Inspect primary execution artifacts: `.agent/voyages/*.html`, `$RUN_DIR/*.md` reports, delegated subagent thread trajectories, and repository commit history.
-- Delegate read-only metric extraction across multiple voyages to a `Scout` under the [Model Routing Matrix](../SKILL.md#model-routing-matrix). Consult the `Double-Loop Advisor` when recurring multi-round stalls suggest a flawed coordination premise.
-- Isolate concrete **Divergence Points**: single-loop tails (`N > 2` rounds), escaped production defects, false-positive churn, redundant gate/token burn, or sandbox leaks.
-- **Enforce `KEEP_BASE` / `NO_ENTRY`**. Adaptation unsupported by concrete trajectory contrast is a regression that taxes context for zero gain. If no transferable divergence exists, return `NO_ENTRY` and leave the skill unchanged.
+Locate a concrete divergence such as an escaped defect, repeated fixes, false alarms, redundant checks, or leaked processes. Keep the baseline (`KEEP_BASE`) and return `NO_ENTRY` if no transferable contrast exists.
 
-### Step 2 · Six-Extreme Attribution and Goldilocks Generalization
+## Transferable Rule Scope
 
-- **Separate `INV` from `DOM`**. Route workspace, toolchain, or domain-specific facts (`DOM`) to repository documentation (`AGENTS.md`, `docs/`); admit only universal, stack-agnostic coordination mechanics (`INV`) into this skill.
-- **Grade causal attribution honestly**. Classify observed interventions or candidate mechanisms as `helped`, `hurt`, `no observed effect`, or `confounded` (when concurrent edits or single unisolated runs prevent clean attribution). Never promote a rule resting solely on `confounded` evidence.
-- **Shape each candidate at the Goldilocks transfer level** (`Cue -> Operation -> Evidence`):
-  - **Cue**: structural shape of the situation that triggers the rule across unrelated repositories. Reject project-specific nouns, hostnames, and framework quirks (too narrow) and vacuous exhortations such as *"be thorough"* (too generic).
-  - **Operation**: exact modification to a named skill component and its falsifiable behavioral effect.
-  - **Evidence**: cited voyage node, thread trajectory, or failure interval, paired with the governed Extreme(s).
+Keep repository, toolchain, and domain facts (`DOM`) in the target repository's `AGENTS.md` or docs. Admit only stack-independent coordination rules (`INV`) here. Express each as `Cue -> Operation -> Evidence`.
 
-### Step 3 · Cheapest Effective Surface Routing
+- **Cue**. Identify a recognizable trigger across unrelated repositories.
+- **Operation**. Name the component, exact change, and observable result that could disprove its value.
+- **Evidence**. Cite a node, thread, or failure interval and affected dimensions. Grade attribution as `helped`, `hurt`, `no observed effect`, or `confounded`. Concurrent changes or an uncontrolled run alone cannot justify promotion.
 
-Prose added to always-on instructions is paid on every turn and degrades instruction adherence. Route each validated operation to the lowest-cost effective component surface:
+Choose the narrowest effective home. Automate deterministic checks in scripts. Put optional surface behavior in extensions, design principles in [axioms.md](axioms.md), and role procedures in [contracts.md](contracts.md). Reserve [SKILL.md](../SKILL.md) for routing and phase transitions.
 
-| Divergence or Failure Shape | Target Component Surface |
-| --- | --- |
-| Deterministic mechanical parsing, filtering, integration, staging, or hygiene enforcement | `scripts/<name>.py` |
-| Optional surface-specific or specialized capability agent and its evaluation axioms | `extensions/<name>.md` (loaded on demand) |
-| Situational, phase-specific, or single-role multi-step procedure | `references/<name>.md` (loaded on demand) |
-| Core role input/output schema, exit state, or evidence boundary | `references/prompt_contracts.md` |
-| Track selection, phase topology, circuit breakers, or core model routing | `SKILL.md` (always-on; last resort) |
+## In-Place Rule Compaction
 
-### Step 4 · Stateless Compaction, Human Approval, and Lightweight Verification
+1. Write `$RUN_DIR/evolution-proposal.md` with ID, dimension, cue, proposed operation and location, evidence, attribution, and expected complexity change. Present a summary table and obtain explicit human approval before editing.
+2. From the target repository, resolve `skill=$(realpath .agent/skills/tideframe)` to follow an ignored symlink. Snapshot the resolved contents with `mkdir "$RUN_DIR/base-skill" && cp -a "$skill/." "$RUN_DIR/base-skill/"` before changing the backing files.
+3. Replace or remove superseded clauses in place. Never accumulate an append-only `LESSONS.md` or workflow ledger.
+4. Smoke-test changed scripts with `python3 -B`. From the resolved skill root in the backing TideFrame repository, run the lightweight self-check below. Compare links, terminology, and portability with the snapshot. Remove generated caches and scratch files and report net line and concept changes.
 
-1. **Stateless Compiled Genome**. Write the structured upgrade proposal (`ID`, `Extreme`, `Cue`, `Proposed Operation & Surface`, `Evidence & Attribution`, `Net Entropy Delta`) to `$RUN_DIR/rsi-proposal.md` and present a concise summary table to the human commander. Pause for explicit approval before mutating existing workflow rules or scripts. Never maintain an append-only `LESSONS.md` or historical ledger inside `.agent/`; compile approved lessons directly into active components and delete or subsume superseded clauses.
-2. **Gitignore-Aware Atomic Snapshot**. Resolve the skill root with `realpath` before snapshotting, since `.agent/skills/tideframe` may be a git-ignored symlink into the backing repository. Copy the resolved directory's contents to `$RUN_DIR/base-skill/` before applying approved edits in place.
-3. **Lightweight Self-Check** (no ceremonial reviewer dispatch required):
-   - Run static checks and CLI `--help` or smoke probes on modified `scripts/*.py` with `PYTHONDONTWRITEBYTECODE=1`.
-   - From the resolved skill root, if `../../scripts/validate.py` exists in the backing TideFrame repository, run `python3 -B ../../scripts/validate.py` and `python3 -B -m unittest discover -s ../../tests -v`.
-   - Scan `SKILL.md`, `references/*.md`, and `extensions/*.md` for domain or single-stack leaks, broken relative links, and internal contradictions against `$RUN_DIR/base-skill/`.
-   - Remove any `__pycache__` or scratch residue from the resolved skill root and `.agent/` and report the verified net line and concept delta.
+```sh
+cd "$skill" &&
+(cd ../.. && uv run ruff check && uv run ruff format --check && uv run pyright) &&
+python3 -B ../../scripts/validate.py &&
+python3 -B -m unittest discover -s ../../tests -v
+```

@@ -1,4 +1,4 @@
-# Human Taste, Ergonomics & Psychophysics Constitution
+# UX Guidelines
 
 Apply these six pillars to discovery and iterative acceptance across CLI, TUI, Web, and onboarding or configuration surfaces.
 Judge the operator's goal at actual display dimensions or terminal streams, with representative data and realistic delays.
@@ -41,7 +41,7 @@ Use OKLCH for perceptual lightness balance and APCA `Lc` magnitude for contrast 
 
 Reconcile Nielsen #6 (recognition over recall) with #8 (minimalist design) across interactive and command-line surfaces.
 
-1. **Instinctive spatial layer · zero recall**. Arrows or `j k` traverse lists; `Enter` activates or drills down; `Esc` steps back or blurs input with exact W3C ARIA APG focus restoration; `/` filters in place; `Tab` and `Shift+Tab` visit only visible, highlighted interactive stops (including empty tables/containers when focusable).
+1. **Instinctive spatial layer: zero recall**. Arrows or `j k` traverse lists; `Enter` activates or drills down; `Esc` steps back or blurs input with exact W3C ARIA APG focus restoration; `/` filters in place; `Tab` and `Shift+Tab` visit only visible, highlighted interactive stops (including empty tables/containers when focusable).
 2. **Context-aware micro-footer**. Expose at most five currently valid frequent actions for the focused object. Hide inapplicable actions.
 3. **Command palette & `--help` progressive disclosure**. Cover secondary interactive actions via fuzzy command search (`:` or `Ctrl+K`) with inline shortcut teaching. For CLI entrypoints, `--help` must disclose command purpose, required vs optional flags, defaults, and runnable examples without reading source code.
 
@@ -51,15 +51,15 @@ Protect the `< 400 ms` Doherty flow threshold and separate intent acknowledgemen
 
 - **Instantaneous causality**. Focus movement, tab switches, and local toggles respond in `< 100 ms` without bounce-back or delayed focus theft.
 - **Frequency-inverse motion**. High-frequency daily navigation uses `0 ms` transition delay and never queues animations ahead of buffered input.
-- **Delayed spinner grace period**. Absorb waits `< 200 ms` without flashing spinners; surface calm localized progress after `150–300 ms` when operations cross the `400 ms` flow threshold.
+- **Delayed spinner grace period**. Absorb waits `< 200 ms` without flashing spinners; surface calm localized progress after `150-300 ms` when operations cross the `400 ms` flow threshold.
 - **Zero idle motion & zero polling CLS**. With no input or state transition, require zero flickering pixels and `CLS = 0` across background refreshes (preserving scroll offset, selection, focus, and in-progress typing).
 
 ## 6. Situation Awareness, State Honesty & Non-Judgmental Recovery
 
-Apply Endsley's `L1 → L2 → L3` model to decision screens and CLI diagnostic outputs.
+Apply Endsley's three levels of situation awareness to decision screens and CLI diagnostic outputs.
 
-- **L1 · Perception**. Surface global health, active progress, and anomalies within a three-second glance.
-- **L2 · Comprehension**. Synthesize operational meaning directly (e.g., wave/queue semantics, readiness blockers) rather than forcing mental arithmetic across scattered counters.
-- **L3 · Projection**. Disclose blast radius, target paths, and recovery limits before destructive or long-running actions.
+- **Level 1: Perception**. Surface global health, active progress, and anomalies within a three-second glance.
+- **Level 2: Comprehension**. Synthesize operational meaning directly (e.g., wave/queue semantics, readiness blockers) rather than forcing mental arithmetic across scattered counters.
+- **Level 3: Projection**. Disclose blast radius, target paths, and recovery limits before destructive or long-running actions.
 - **Async state honesty & semantic exit codes**. Distinguish `Submitted`, `Queued`, `Running`, `Cancel Requested`, and `Terminated`; claim completion only after confirmation and return distinct nonzero CLI exit codes on validation vs runtime failure.
 - **Non-judgmental recovery**. Explain what failed, what data/state remains safe, and the immediate command, keystroke, or focused field to fix and retry—never dump raw tracebacks or internal jargon.
