@@ -14,7 +14,7 @@ import voyage_log  # noqa: E402
 
 SECTION = re.compile(r"^##\s+(P[012])\b", re.I)
 HEADING = re.compile(r"^###\s+(.+)$")
-EMPTY = re.compile(r"^(?:none|n/a|nil)(?:[\s—\-:].*)?$", re.I)
+EMPTY = re.compile(r"(?:(?:[-*]|###)\s+)?(?:none|n/a|nil)\.?", re.I)
 TARGET = re.compile(r"TARGET_SHA:\s*`?([0-9a-f]+)`?", re.I)
 LOCATION = re.compile(r"[\w./-]+:\d+\b")
 FENCE = re.compile(r"^`{3,}|^~{3,}")
@@ -39,6 +39,8 @@ def markdown(text: str) -> Iterator[tuple[str, str]]:
             fence = match[0]
             line = ""
         yield raw, line
+    if fence:
+        raise ValueError("unterminated Markdown code fence")
 
 
 @dataclass
@@ -54,11 +56,6 @@ class Finding:
             self.body.append(line)
         if self.likelihood is None and (match := LIKELIHOOD.match(line)):
             self.likelihood = match.lastgroup
-
-    def placeholder(self) -> bool:
-        return bool(self.body) and all(
-            re.fullmatch(r"(?:[-*]\s*)?(?:none|n/a|nil)\.?", line, re.I) for line in self.body
-        )
 
     def summary(self) -> str:
         location = LOCATION.search("\n".join([self.title, *self.body]))
@@ -102,27 +99,42 @@ class Report:
 def parse(text: str, expected: str | None) -> Report:
     sections: dict[str, list[Finding]] = {}
     section: list[Finding] | None = None
-    finding = None
+    empty = False
     sha = None
     for raw, line in markdown(text):
-        if sha is None and (match := TARGET.fullmatch(line)):
+        if match := SECTION.match(line):
+            if section == [] and not empty:
+                raise ValueError("missing findings or explicit empty marker")
+            level = match[1].upper()
+            if level in sections:
+                raise ValueError(f"duplicate section: {level}")
+            section = sections[level] = []
+            empty = False
+        elif section is None:
+            if not line:
+                continue
+            if sha is not None or not (match := TARGET.fullmatch(line)):
+                raise ValueError(f"unexpected line before report sections: {line}")
             sha = match[1].lower()
-        elif match := SECTION.match(line):
-            section = sections.setdefault(match[1].upper(), [])
-            finding = None
-        elif section is not None and (match := HEADING.match(line)):
-            title = match[1]
-            finding = None if EMPTY.fullmatch(title) else Finding(title, [raw])
-            if finding:
-                section.append(finding)
-        elif finding:
-            finding.append(raw, line)
+        elif line and empty:
+            raise ValueError("unexpected content after empty marker")
+        elif EMPTY.fullmatch(line):
+            if section:
+                raise ValueError("cannot mix findings and empty markers")
+            empty = True
+        elif match := HEADING.match(line):
+            section.append(Finding(match[1], [raw]))
+        elif section:
+            section[-1].append(raw, line)
+        elif line:
+            raise ValueError(f"expected a finding heading or empty marker: {line}")
     if expected is not None:
         validate_sha(sha, expected.lower())
     if "P0" not in sections:
         message = "malformed report (missing '## P0' section)"
         raise ValueError(message)
-    sections = {key: [f for f in group if not f.placeholder()] for key, group in sections.items()}
+    if section == [] and not empty:
+        raise ValueError("missing findings or explicit empty marker")
     validate_likelihoods(sections)
     return Report(
         sha,

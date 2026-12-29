@@ -73,11 +73,25 @@ class StageTests(unittest.TestCase):
             self.assertIn("filter:grayscale(1)", self.get("/?grayscale=1"))
             self.assertEqual(self.get("/", 403, Host="example.org"), "Forbidden")
 
-    def test_pty_assets_health_and_websocket(self):
+    def install_assets(self):
         assets = {"xtermModule.0.css": "body{}", "assets/xtermModule-0.js": "export {}"}
         (self.root / "assets").mkdir()
         for name, content in assets.items():
             (self.root / name).write_text(content)
+        return assets
+
+    def test_pty_exit_closes_websocket_after_output(self):
+        self.install_assets()
+        with self.stage("pty", "--cmd", "printf 'bye'", "--xterm-dir", self.root):
+            for path in ("/ws", "/ws?reset=1"):
+                with socket.create_connection((HOST, self.port), timeout=5) as sock:
+                    with sock.makefile("rb") as stream:
+                        self.upgrade(sock, stream, path)
+                        self.assertEqual(stream.read(5), b"\x82\x03bye")
+                        self.assertEqual(stream.read(4), b"\x88\x02\x03\xe8")
+
+    def test_pty_assets_health_and_websocket(self):
+        assets = self.install_assets()
         # Uppercase output distinguishes the child response from local PTY echo.
         with self.stage("pty", "--cmd", "exec tr a-z A-Z", "--xterm-dir", self.root):
             health = json.loads(self.get("/healthz"))
@@ -102,10 +116,10 @@ class StageTests(unittest.TestCase):
                         output.extend(stream.read(header[1]))
                         self.assertLess(len(output), 1024)
 
-    def upgrade(self, sock, stream):
+    def upgrade(self, sock, stream, path="/ws"):
         key = base64.b64encode(os.urandom(16)).decode()
         sock.sendall((
-            f"GET /ws HTTP/1.1\r\nHost: {HOST}:{self.port}\r\nOrigin: {self.url}\r\n"
+            f"GET {path} HTTP/1.1\r\nHost: {HOST}:{self.port}\r\nOrigin: {self.url}\r\n"
             "Connection: Upgrade\r\nUpgrade: websocket\r\n"
             f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n"
         ).encode())

@@ -43,6 +43,18 @@ class VoyageTests(unittest.TestCase):
         return self.voyage("init", "--title", title, "--track", "Direct",
                            "--out-dir", self.out, "--keep", "2")
 
+    def test_default_output_keeps_git_status_clean(self):
+        with tempfile.TemporaryDirectory() as run:
+            self.run_dir = Path(run)
+            self.voyage("init", "--title", "Test", "--track", "Direct")
+            self.assertTrue((self.repo / ".agent/voyages/latest.html").is_file())
+            self.voyage("finalize")
+            exclude = self.repo / self.git("rev-parse", "--git-path", "info/exclude")
+            self.assertEqual(exclude.read_text().splitlines().count("/.agent/voyages/"), 1)
+            self.assertEqual(self.git("status", "--porcelain"), "")
+            (self.repo / ".agent/unrelated").touch()
+            self.assertEqual(self.git("status", "--porcelain", "-uall"), "?? .agent/unrelated")
+
     def test_waves_and_resolution_require_completed_causal_fix(self):
         start = self.init()
         self.assertEqual(start["base_sha"], self.git("rev-parse", "HEAD")[:7])

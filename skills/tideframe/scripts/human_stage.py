@@ -61,6 +61,7 @@ focus();
 const ws = new WebSocket('ws://' + location.host + '/ws' + location.search);
 ws.binaryType = 'arraybuffer';
 ws.onmessage = event => term.write(new Uint8Array(event.data));
+ws.onclose = () => { term.options.disableStdin = true; root.dataset.closed = "1"; };
 const encoder = new TextEncoder();
 term.onData(data => {
   const bytes = encoder.encode(data);
@@ -167,6 +168,7 @@ class Terminal:
         return cols, rows
 
     async def start(self) -> None:
+        self.eof = False
         self.cursor_hidden = False
         self.alt_screen = False
         self.mode_tail = b""
@@ -200,6 +202,12 @@ class Terminal:
         if alt_on != alt_off:
             self.alt_screen = alt_on > alt_off
 
+    def close_client(self) -> None:
+        if self.client and not self.client.is_closing():
+            self.client.write(frame(struct.pack("!H", 1000), 8))
+            self.client.close()
+        self.client = None
+
     def read(self) -> None:
         try:
             data = os.read(self.fd, 32768)
@@ -211,6 +219,10 @@ class Terminal:
             data = b""
         if not data:
             self.loop.remove_reader(self.fd)
+            self.loop.remove_writer(self.fd)
+            self.writable.set()
+            self.eof = True
+            self.close_client()
             return
         self._track_modes(data)
         if self.redraw and b"\x1b[2J" in data:
@@ -240,6 +252,10 @@ class Terminal:
                 finally:
                     if writer is self.client:
                         self.loop.remove_writer(self.fd)
+            except OSError as exc:
+                if exc.errno not in (errno.EIO, errno.EBADF):
+                    raise
+                return
 
     async def stop(self) -> None:
         if self.client:
@@ -287,6 +303,9 @@ class Terminal:
                 writer.write(frame(prefix))
             if self.history:
                 writer.write(frame(bytes(self.history)))
+            if self.eof:
+                self.close_client()
+                return
             if not reset and self.child:
                 with suppress(ProcessLookupError):
                     if not resized:

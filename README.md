@@ -15,14 +15,14 @@ cd "<path-to-TideFrame>" &&
 skill="$PWD/skills/tideframe" &&
 cd "<target-repo>" &&
 mkdir -p .agent/skills &&
-printf '\n.agent/\n' >> .gitignore &&
+printf '\n/.agent/\n' >> "$(git rev-parse --git-path info/exclude)" &&
 ln -s "$skill" .agent/skills/tideframe
 ```
 
 Open the target repository in T3 Code and ask it to use TideFrame for a task.
 For example, ask it to trace and fix a discrepancy between two public commands
-and verify both against the same input. Parallel-Sweep and Decoupled runs, plus
-Direct retries or escalations, produce a causal DAG dashboard at
+and verify both against the same input. Parallel-Sweep and Decoupled runs, Extension Agent
+activations, and Direct retries or escalations produce a causal DAG dashboard at
 `.agent/voyages/latest.html`. Follow its edges from findings to fixes and rechecks.
 
 ## Four Risk-Proportional Tracks

@@ -248,9 +248,35 @@ def atomic(path: Path, content: str, *, link: bool = False) -> None:
         temp.unlink(missing_ok=True)
 
 
+def exclude_output(repo: Path, out: Path) -> None:
+    if out == repo or not out.is_relative_to(repo):
+        return
+    ignored = subprocess.run(
+        ["git", "-C", str(repo), "check-ignore", "-q", str(out)], stderr=subprocess.PIPE
+    )
+    if ignored.returncode == 0:
+        return
+    try:
+        exclude = Path(
+            git(str(repo), "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+        )
+    except subprocess.CalledProcessError:
+        # An explicit base SHA also supports standalone runs outside Git.
+        if ignored.returncode == 128:
+            return
+        raise
+    relative = out.relative_to(repo).as_posix()
+    require("\n" not in relative, "Cannot exclude a path containing a newline")
+    pattern = re.sub(r"([\\*?\[])", r"\\\1", relative)
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a", encoding="utf-8") as stream:
+        stream.write(f"\n/{pattern}/\n")
+
+
 def publish(path: Path, state: Record, collect: bool) -> None:
     html = Path(state["html_path"])
     out = html.parent
+    exclude_output(Path(state["repo"]), out)
     data = json.dumps(state, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     atomic(path, data + "\n")
     atomic(html, PAGE.replace("{{DATA}}", data.translate(ESCAPES)))

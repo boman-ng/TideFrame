@@ -24,6 +24,8 @@ class FilterTests(unittest.TestCase):
             text=True, capture_output=True, timeout=10,
         )
         self.assertEqual(result.returncode, code, result.stderr)
+        if code:
+            self.assertEqual(result.stdout, "")
         return result.stderr if code else result.stdout
 
     def test_low_risk_approves_with_high_p1_triage(self):
@@ -71,10 +73,26 @@ class FilterTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 example = f"{marker}md\n## P0\n### Fake\nLikelihood: high\n{marker}\n"
                 self.assertIn("missing '## P0'", self.report(example, code=2))
-                self.assertIn("VERDICT: APPROVE", self.report(example + "## P0\n"))
+                self.assertIn("VERDICT: APPROVE", self.report(example + "## P0\nNone\n"))
 
     def test_missing_likelihood(self):
         for level in ("P0", "P1"):
             with self.subTest(level=level):
-                error = self.report(f"## P0\n## {level}\n### Unrated\n", code=2)
+                prefix = "## P0\nNone\n" if level == "P1" else ""
+                error = self.report(f"{prefix}## {level}\n### Unrated\n", code=2)
                 self.assertIn(f"missing or unrecognized Likelihood in {level}", error)
+
+    def test_malformed_reports_fail_before_verdict(self):
+        for report in (
+            "## P0\n", "## P0\n- Crash\n", "## P0\n#### F1: Crash\n",
+            "## P0\nNone\n```md\n### Hidden\n", "unexpected\n## P0\nNone\n",
+            "## P2\n## P0\nNone\n", "## P0\nNone\n## P1\n",
+            "## P0\n- None\n### Crash\nLikelihood: high\n",
+            "## P0\n### Crash\nLikelihood: high\n### None\n",
+        ):
+            with self.subTest(report=report):
+                self.report(report, code=2)
+
+    def test_explicit_empty_sections(self):
+        output = self.report("## P2\n### Nil\n## P1\nN/A\n## P0\n- None\n")
+        self.assertIn("VERDICT: APPROVE", output)

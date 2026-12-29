@@ -30,7 +30,7 @@ install -d -m 0700 "$RUN_DIR" "$TMPDIR"
 
 ### Voyage Log
 
-Initialize the [Voyage Log](scripts/voyage_log.py) in Phase 0 for Parallel-Sweep and Decoupled, and on retry or escalation for Direct. Link `.agent/voyages/latest.html` at phase transitions and in the closing reply. Do not render HTML unsolicited in chat or the sidebar.
+Initialize the [Voyage Log](scripts/voyage_log.py) in Phase 0 for Parallel-Sweep and Decoupled, whenever activating an Extension Agent, and on retry or escalation for Direct. Link `.agent/voyages/latest.html` at phase transitions and in the closing reply. Do not render HTML unsolicited in chat or the sidebar.
 
 ```sh
 python3 -B "$SCRIPTS/voyage_log.py" init --run-dir "$RUN_DIR" --title "<title>" --track "<track>" --scope "<scope>"
