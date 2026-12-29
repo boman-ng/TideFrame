@@ -67,7 +67,7 @@ Assign each independent writer `isolation: "worktree"`. Include callers and Char
 Freeze the post-refactoring SHA. Confirm `tier1 exit=0` synchronously and wait for all gates to finish before dispatching Phase 3 roles. Run the [Static Verifier](references/prompt_contracts.md#3-static-verifier) and [Empirical Validator](references/prompt_contracts.md#4-dual-mode-empirical-validator) in parallel on that SHA. Apply the validator's risk criteria for read-only or mandatory adversarial execution. Read only the static findings retained by [filter_p0_findings.py](scripts/filter_p0_findings.py).
 
 ```sh
-python3 -B "$SCRIPTS/filter_p0_findings.py" "$RUN_DIR/static-r<n>.md" --expect-sha "<sha>"
+python3 -B "$SCRIPTS/filter_p0_findings.py" "$RUN_DIR/static-r<n>.md" --expect-sha "<sha>" --run-dir "$RUN_DIR"
 ```
 
 - If report validation fails, obtain a valid report for the frozen SHA first. Attempt to falsify each retained P0 and each `HIGH_P1_TRIAGE` item. Record exclusion evidence or the risk boundary. Combine confirmed findings and empirical defects in one fix wave.
@@ -77,12 +77,11 @@ python3 -B "$SCRIPTS/filter_p0_findings.py" "$RUN_DIR/static-r<n>.md" --expect-s
 
 ## Extension Agents
 
-Optional specialized capability agents live under `extensions/` and remain unloaded for work without their target surface (such as pure internal backend, library, or algorithmic tasks).
-When a deliverable exposes a matching surface, load the extension contract on demand for baseline discovery or post-Phase-3 iteration, record every pass as a `Voyage Log` node, and follow the extension's iteration loop and closeout gate.
+Load an extension contract on demand only for a matching surface, during baseline discovery or post-Phase-3 iteration. Record every pass as a `Voyage Log` node and follow the extension’s iteration loop and closeout gate.
 
-| Extension Agent | Activation Surface | Contract | Target |
-| --- | --- | --- | --- |
-| Human Simulator | CLI, TUI, Web, or onboarding/configuration flows | [human_simulator.md](extensions/human_simulator.md) | Astra high · `codex` / `gpt-6.3-astra` (`reasoningEffort: "high"`) |
+| Extension Agent | Activation Surface | Contract |
+| --- | --- | --- |
+| Human Simulator | CLI, TUI, Web, or onboarding/configuration flows | [human_simulator.md](extensions/human_simulator.md) |
 
 ## Two-Tier Gates and Closeout
 
@@ -93,7 +92,7 @@ As Coordinator, use [integrate_and_gc.py](scripts/integrate_and_gc.py) in the ma
 Delegate remote deployment and long-running E2E polling. Limit summaries to 15 lines. Remove unmerged disposable probe worktrees and branches, retain reports, and end every track with the hygiene check.
 
 ```sh
-python3 -B "$SCRIPTS/integrate_and_gc.py" integrate --worktree "<wt>" --owned "<slice>" --check-cmd "<tier1-gate-cmd>" --log-file "$TMPDIR/<slice>.log"
+python3 -B "$SCRIPTS/integrate_and_gc.py" integrate --worktree "<wt>" --owned "<slice>" --check-cmd "<tier1-gate-cmd>" --log-file "$TMPDIR/<slice>.log" --run-dir "$RUN_DIR"
 python3 -B "$SCRIPTS/integrate_and_gc.py" assert-clean --run-dir "$RUN_DIR"
 ```
 
