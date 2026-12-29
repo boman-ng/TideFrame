@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -B
+#!/usr/bin/env -S python3 -B -P
 from __future__ import annotations
 
 import argparse
@@ -14,13 +14,28 @@ from tempfile import TemporaryFile
 
 sys.dont_write_bytecode = True
 
-import voyage_log  # noqa: E402
-from voyage_log import require  # noqa: E402
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = SKILL_ROOT / "scripts"
+sys.path = [p for p in sys.path if Path(p or ".").resolve() != SCRIPTS_DIR]
+if str(SKILL_ROOT) not in sys.path:
+    sys.path.insert(0, str(SKILL_ROOT))
+
+from scripts.trace import require
+
+from scripts import trace
 
 EPHEMERAL = ("t3/", "wip/")
 
-SKILL_ROOT = Path(__file__).resolve().parent.parent
-DISPOSABLE_DIRS = ("scratch", "base-skill", "home_*", "world_*", "sandbox*", "tmp*", "__pycache__")
+DISPOSABLE_DIRS = (
+    "scratch",
+    "recordings",
+    "base-skill",
+    "home_*",
+    "world_*",
+    "sandbox*",
+    "tmp*",
+    "__pycache__",
+)
 
 SUBJECT = re.compile(
     r"^(feat|fix|refactor|docs|test|chore|data|perf|build|ci)"
@@ -109,34 +124,36 @@ def land(repo: Path, original: str, commits: list[str], args: argparse.Namespace
 
 
 def integration(
-    state: voyage_log.Record,
+    state: trace.Record,
     args: argparse.Namespace,
     branch: str,
     span: str,
     sha: str,
     failure: str | None = None,
 ) -> None:
-    short = branch.split("/", 1)[1] if branch.startswith(EPHEMERAL) else branch or args.worktree.name
-    running = voyage_log.running_ids(state)
+    short = (
+        branch.split("/", 1)[1] if branch.startswith(EPHEMERAL) else branch or args.worktree.name
+    )
+    running = trace.running_ids(state)
     key = args.node_id or (running[0] if len(running) == 1 else short)
-    node: voyage_log.Record = {"id": key}
+    node: trace.Record = {"id": key}
     defaults = {"role": "Implementer", "title": f"Integrate {short}"}
     if failure is not None:
         node.update(
             status="rolled_back",
-            excerpt=failure.encode()[-voyage_log.LIMIT:].decode(errors="ignore"),
+            excerpt=failure.encode()[-trace.LIMIT :].decode(errors="ignore"),
             verdict="Slice integration or gate check failed; rolled back.\n"
             "Worktree retained for diagnosis.",
         )
     else:
-        counts, paths = voyage_log.diff(state["repo"], span)
+        counts, paths = trace.diff(state["repo"], span)
         checked = args.check_cmd is not None
         if checked:
             paths.insert(0, f"Gate passed · {args.check_cmd}\n")
         node.update(
             status="done",
             sha=sha[:7],
-            rung="R4" if checked else "R2",
+            level="L4" if checked else "L2",
             excerpt="\n".join(paths),
             **counts,
         )
@@ -145,8 +162,8 @@ def integration(
         defaults["verdict"] = f"Integrated changes across {counts['files']} file(s)." + (
             "\nSlice gate check passed." if checked else ""
         )
-        voyage_log.totals(state, sha[:7])
-    voyage_log.record(state, node, **defaults)
+        trace.totals(state, sha[:7])
+    trace.record(state, node, **defaults)
 
 
 def integrate(repo: Path, args: argparse.Namespace) -> None:
@@ -164,13 +181,13 @@ def integrate(repo: Path, args: argparse.Namespace) -> None:
     except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
         reason = error.stderr if isinstance(error, subprocess.CalledProcessError) else None
         failure = reason or str(error) or type(error).__name__
-        voyage_log.hook(
+        trace.hook(
             args.run_dir,
             lambda state: integration(state, args, branch, span, original, failure),
         )
         raise
     new_head = git(repo, "rev-parse", "HEAD")
-    voyage_log.hook(args.run_dir, lambda state: integration(state, args, branch, span, new_head))
+    trace.hook(args.run_dir, lambda state: integration(state, args, branch, span, new_head))
     require(git(wt, "rev-parse", "HEAD") == head, f"Worktree HEAD changed: {wt}")
     require(not git(wt, "status", "--porcelain"), f"Worktree changed: {wt}")
     git(repo, "worktree", "remove", "--force", str(wt))
@@ -234,7 +251,7 @@ def live_run_dir_procs(run_dir: Path) -> list[str]:
     return found
 
 
-def assert_clean(repo: Path, run_dir: Path | None) -> None:
+def clean(repo: Path, run_dir: Path | None) -> None:
     for cache in SKILL_ROOT.rglob("__pycache__"):
         shutil.rmtree(cache, ignore_errors=True)
     if run_dir:
@@ -242,7 +259,11 @@ def assert_clean(repo: Path, run_dir: Path | None) -> None:
     git(repo, "worktree", "prune")
     trees = worktrees(repo)
     branches = git(
-        repo, "branch", "--list", "--format=%(refname:short)", *(prefix + "*" for prefix in EPHEMERAL)
+        repo,
+        "branch",
+        "--list",
+        "--format=%(refname:short)",
+        *(prefix + "*" for prefix in EPHEMERAL),
     ).splitlines()
     dirty = [line for line in git(repo, "status", "--porcelain").splitlines() if line]
     procs = live_run_dir_procs(run_dir) if run_dir and run_dir.exists() else []
@@ -250,19 +271,19 @@ def assert_clean(repo: Path, run_dir: Path | None) -> None:
     leaks.extend(f"branch: {name}" for name in branches)
     leaks.extend(f"dirty: {line}" for line in dirty)
     leaks.extend(procs)
-    require(not leaks, "HYGIENE: LEAKS\n" + "\n".join(leaks))
-    sys.stdout.write("HYGIENE: CLEAN (worktrees=1, ephemeral_branches=0, clean_tree=true)\n")
+    require(not leaks, "LEAKS:\n" + "\n".join(leaks))
+    sys.stdout.write("CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true\n")
 
-    if path := voyage_log.hook(run_dir):
-        sys.stdout.write(f"VOYAGE: {path}\n")
+    if path := trace.hook(run_dir):
+        sys.stdout.write(f"TRACE: {path}\n")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     pick = commands.add_parser("integrate")
-    clean = commands.add_parser("assert-clean")
-    for command in (pick, clean):
+    clean_parser = commands.add_parser("clean")
+    for command in (pick, clean_parser):
         command.add_argument("--repo", type=Path, default=Path.cwd())
     pick.add_argument("--worktree", type=Path, required=True)
     pick.add_argument("--base")
@@ -273,13 +294,13 @@ def main() -> int:
     pick.add_argument("--run-dir", type=Path)
     pick.add_argument("--node-id")
     pick.add_argument("--verdict")
-    clean.add_argument("--run-dir", type=Path)
+    clean_parser.add_argument("--run-dir", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "integrate":
             integrate(args.repo, args)
         else:
-            assert_clean(args.repo, args.run_dir)
+            clean(args.repo, args.run_dir)
     except subprocess.CalledProcessError as error:
         sys.stderr.write(error.stderr or f"{error}\n")
         return 1

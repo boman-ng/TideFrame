@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -B
+#!/usr/bin/env -S python3 -B -P
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,13 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-import voyage_log  # noqa: E402
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = SKILL_ROOT / "scripts"
+sys.path = [p for p in sys.path if Path(p or ".").resolve() != SCRIPTS_DIR]
+if str(SKILL_ROOT) not in sys.path:
+    sys.path.insert(0, str(SKILL_ROOT))
+
+from scripts import trace
 
 SECTION = re.compile(r"^##\s+(P[012])\b", re.I)
 HEADING = re.compile(r"^###\s+(.+)$")
@@ -69,7 +75,7 @@ class Report:
     kept: list[Finding]
     triage: list[Finding]
 
-    def record(self, state: voyage_log.Record, key: str) -> None:
+    def record(self, state: trace.Record, key: str) -> None:
         count, high = len(self.kept), len(self.triage)
         dropped = sum(map(len, self.sections.values())) - count - high
         verdict = (
@@ -86,14 +92,14 @@ class Report:
         node = {
             "id": key,
             "status": "warning" if count else "done",
-            "rung": "R3",
+            "level": "L3",
             "sha": self.sha[:7] if self.sha else None,
             "p0_kept": count,
             "verdict": f"{verdict}\nFiltered {dropped} low-risk item(s); "
             f"{high} high-likelihood P1 item(s) queued for triage.",
             "excerpt": "\n".join(details),
         }
-        voyage_log.record(state, node, title="Static Verification", role="Static Verifier")
+        trace.record(state, node, title="Static Verification", role="Static Verifier")
 
 
 def parse(text: str, expected: str | None) -> Report:
@@ -168,7 +174,7 @@ def render(report: Report) -> Iterator[str]:
     p0 = sections["P0"]
     yield "VERDICT: REQUEST_CHANGES" if kept else "VERDICT: APPROVE"
     yield (
-        f"FILTERED: P2={len(sections.get('P2', []))} P1={len(p1)} P1_high={len(triage)} "
+        f"TRIAGED: P2={len(sections.get('P2', []))} P1={len(p1)} P1_high={len(triage)} "
         f"P0_dropped_low={len(p0) - len(kept)} P0_kept={len(kept)}"
     )
     for finding in kept:
@@ -191,9 +197,7 @@ def main() -> None:
     except (OSError, ValueError) as error:
         parser.error(str(error))
     sys.stdout.write("\n".join(render(report)) + "\n")
-    voyage_log.hook(
-        args.run_dir, lambda state: report.record(state, args.node_id or args.report.stem)
-    )
+    trace.hook(args.run_dir, lambda state: report.record(state, args.node_id or args.report.stem))
 
 
 if __name__ == "__main__":

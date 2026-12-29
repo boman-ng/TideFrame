@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -B
+#!/usr/bin/env -S python3 -B -P
 from __future__ import annotations
 
 import argparse
@@ -19,12 +19,12 @@ sys.dont_write_bytecode = True
 
 type Record = dict[str, Any]
 
-TRACKS = ("Decoupled", "Parallel-Sweep", "Direct")
+TRACKS = ("Phased", "Sweep", "Direct")
 FINAL = ("completed", "failed", "escalated")
 TERMINAL = ("done", "warning", "failed", "rolled_back", "skipped")
 KINDS = ("normal", "causal_fix", "double_loop")
-RUNGS = ("R2", "R3", "R4", "R5")
-CHOICES = {"status": ("pending", "running", *TERMINAL), "edge_kind": KINDS, "rung": RUNGS}
+LEVELS = ("L2", "L3", "L4", "L5")
+CHOICES = {"status": ("pending", "running", *TERMINAL), "edge_kind": KINDS, "level": LEVELS}
 COUNTS = ("wave", "added", "deleted", "files", "p0_kept")
 LIMIT = 12 * 1024
 ESCAPES = str.maketrans({c: f"\\u{ord(c):04x}" for c in "<>&\u2028\u2029"})
@@ -206,7 +206,7 @@ def update(state: Record, fields: Record) -> None:
         if fields.get(key) is not None:
             state[key] = short_sha(fields[key]) if key in ("head_sha", "base_sha") else fields[key]
     require(state.get("track") in TRACKS and bool(state.get("title")), "Invalid track or title")
-    require(state["status"] in ("running", *FINAL), "Invalid voyage status")
+    require(state["status"] in ("running", *FINAL), "Invalid trace status")
     require(type(state["keep"]) is int and state["keep"] >= 1, "Invalid keep")
     nodes = {n["id"]: n for n in state["nodes"]}
     for patch in fields.get("nodes", []):
@@ -235,7 +235,7 @@ def finalize(state: Record, fields: Record) -> None:
 
 
 def atomic(path: Path, content: str, *, link: bool = False) -> None:
-    temp = path.with_name(f".voyage-{os.urandom(12).hex()}")
+    temp = path.with_name(f".trace-{os.urandom(12).hex()}")
     try:
         if link:
             temp.symlink_to(content)
@@ -249,34 +249,33 @@ def atomic(path: Path, content: str, *, link: bool = False) -> None:
 
 
 def exclude_output(repo: Path, out: Path) -> None:
-    if out == repo or not out.is_relative_to(repo):
+    out = out.resolve()
+    ignored = subprocess.run(["git", "-C", repo, "check-ignore", "-q", out], stderr=subprocess.PIPE)
+    if ignored.returncode in (0, 128):
         return
-    ignored = subprocess.run(
-        ["git", "-C", str(repo), "check-ignore", "-q", str(out)], stderr=subprocess.PIPE
+    toplevel = Path(git(str(repo), "rev-parse", "--show-toplevel")).resolve()
+    exclude = Path(
+        git(str(repo), "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
     )
-    if ignored.returncode == 0:
+    if out == toplevel or not out.is_relative_to(toplevel):
         return
-    try:
-        exclude = Path(
-            git(str(repo), "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
-        )
-    except subprocess.CalledProcessError:
-        # An explicit base SHA also supports standalone runs outside Git.
-        if ignored.returncode == 128:
-            return
-        raise
-    relative = out.relative_to(repo).as_posix()
+    relative = out.relative_to(toplevel).as_posix()
     require("\n" not in relative, "Cannot exclude a path containing a newline")
     pattern = re.sub(r"([\\*?\[])", r"\\\1", relative)
+    entry = f"/{pattern}/"
+    existing = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+    if entry in existing.splitlines():
+        return
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a", encoding="utf-8") as stream:
-        stream.write(f"\n/{pattern}/\n")
+        if existing and not existing.endswith("\n"):
+            stream.write("\n")
+        stream.write(f"{entry}\n")
 
 
 def publish(path: Path, state: Record, collect: bool) -> None:
     html = Path(state["html_path"])
     out = html.parent
-    exclude_output(Path(state["repo"]), out)
     data = json.dumps(state, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     atomic(path, data + "\n")
     atomic(html, PAGE.replace("{{DATA}}", data.translate(ESCAPES)))
@@ -308,7 +307,7 @@ def locked(directory: Path) -> Generator[None, None, None]:
 @contextmanager
 def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, None]:
     run = run.resolve()
-    path = run / "voyage.json"
+    path = run / "trace.json"
     if command in ("init", "batch"):
         run.mkdir(parents=True, exist_ok=True)
     with locked(run):
@@ -318,7 +317,7 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
             yield state
             return
         out = (
-            Path(fields.get("out_dir") or Path(fields.get("repo", ".")) / ".agent/voyages")
+            Path(fields.get("out_dir") or Path(fields.get("repo", ".")) / ".agent/traces")
             if create
             else Path(state["html_path"]).parent
         ).resolve()
@@ -326,6 +325,7 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
         with locked(out) if out != run else nullcontext():
             if create:
                 state = initialize(run, out, fields)
+                exclude_output(Path(state["repo"]), out)
             yield state
             publish(path, state, create or command in ("clean", "finalize"))
 
@@ -333,7 +333,7 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
 def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> str | None:
     if run is None and (env := os.getenv("RUN_DIR")):
         run = Path(env)
-    if run is None or not (run / "voyage.json").is_file():
+    if run is None or not (run / "trace.json").is_file():
         return None
     try:
         with edit(run, "node" if action else "clean", {}) as state:
@@ -343,7 +343,7 @@ def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> st
                 finalize(state, {})
         return state["html_path"]
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
-        sys.stderr.write(f"Voyage update failed: {error}\n")
+        sys.stderr.write(f"Trace update failed: {error}\n")
         return None
 
 
@@ -352,9 +352,9 @@ def running_ids(state: Record) -> list[str]:
 
 
 def record(state: Record, node: Record, **defaults: str) -> None:
-    existing = next((n for n in state["nodes"] if n["id"] == node["id"]), {})
+    existing = next((n for n in state["nodes"] if n["id"] == node["id"]), None)
     for field, value in defaults.items():
-        if field not in existing:
+        if existing is None or field not in existing:
             node.setdefault(field, value)
     update(state, {"nodes": [node]})
 
@@ -423,7 +423,7 @@ def main() -> int:
                 finalize(state, fields)
             else:
                 update(state, fields)
-        sys.stdout.write(f"VOYAGE: {state['html_path']}\n")
+        sys.stdout.write(f"TRACE: {state['html_path']}\n")
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         sys.stderr.write(f"{error}\n")
         return 1
@@ -435,7 +435,7 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voyage Log</title>
+<title>Execution Trace</title>
 <style>
 :root {
   color-scheme:light; --bg:#F5F5F7; --ink:#1d1d1f; --muted:#68686e;
@@ -569,12 +569,12 @@ pre {
   * {animation:none!important; transition:none!important; scroll-behavior:auto!important}
 }
 </style>
-<script id="voyage-data" type="application/json">{{DATA}}</script>
+<script id="trace-data" type="application/json">{{DATA}}</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const log = JSON.parse($("voyage-data").textContent);
-const storageKey = "voyage:" + log.html_path;
+const log = JSON.parse($("trace-data").textContent);
+const storageKey = "trace:" + log.html_path;
 function read(key, fallback="") {
   try { return sessionStorage.getItem(key) ?? fallback } catch { return fallback }
 }
@@ -587,7 +587,7 @@ function applyTheme() {
 }
 applyTheme();
 systemTheme.addEventListener("change", applyTheme);
-document.title = log.title + " · Voyage Log";
+document.title = log.title + " · Execution Trace";
 </script>
 </head>
 <body>
@@ -701,7 +701,7 @@ function header() {
   for (const n of nodes.values()) {
     p0 += n.p0_kept || 0;
     if (fixed.has(n.id)) closed += n.p0_kept || 0;
-    if (n.rung > best) best = n.rung;
+    if (n.level > best) best = n.level;
   }
   if (net<0) badge(`Net -${-net} LOC`);
   if (p0) badge(`P0 · ${p0} caught / ${closed} closed`);
@@ -734,7 +734,7 @@ function card(stack,n) {
   const line = add(el,"span","row muted");
   add(line,"i","dot");
   add(line,"span","role clip",n.role || "Task");
-  if (n.rung) add(line,"span","grade",n.rung);
+  if (n.level) add(line,"span","grade",n.level);
   add(el,"strong","clip",n.title || n.id);
   const metrics = add(el,"span","metrics mono muted");
   const timer = add(metrics,"time","",elapsed(n));
@@ -834,7 +834,7 @@ function inspect(id,restore=false) {
   status.dataset.status=n.status;
   add(status,"i","dot");
   add(status,"span","",labels[n.status]);
-  for (const value of [n.role,n.model,n.rung,n.sha]) if (value) pill(facts,value);
+  for (const value of [n.role,n.model,n.level,n.sha]) if (value) pill(facts,value);
   const timer=pill(facts,elapsed(n));
   timer.id="duration";
   timer.classList.add("mono");

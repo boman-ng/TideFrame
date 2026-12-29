@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -B
+#!/usr/bin/env -S python3 -B -P
 from __future__ import annotations
 
 import argparse
@@ -391,7 +391,7 @@ class Stage:
             self.content = f'<iframe src="{html.escape(args.target_url)}"></iframe>'
 
     def health(self) -> bytes:
-        result: dict[str, object] = dict(ok=True, mode=self.mode, url=self.url)
+        result: dict[str, object] = {"ok": True, "mode": self.mode, "url": self.url}
         if term := self.term:
             result.update(
                 cols=term.cols,
@@ -426,7 +426,9 @@ class Stage:
             if headers.get("origin", self.url) != self.url:
                 reply(writer, HTTPStatus.FORBIDDEN, b"Forbidden")
                 return
-            await self.term.attach(writer, cols, rows, query.get("reset") == ["1"], handshake(headers))
+            await self.term.attach(
+                writer, cols, rows, query.get("reset") == ["1"], handshake(headers)
+            )
             await self.term.interact(reader, writer)
         else:
             reply(writer, HTTPStatus.NOT_FOUND, b"Not found")
@@ -460,7 +462,7 @@ class Stage:
 
 
 def ready(path: Path | None, url: str, port: int) -> None:
-    record = json.dumps(dict(url=url, port=port, pid=os.getpid()))
+    record = json.dumps({"url": url, "port": port, "pid": os.getpid()})
     if path:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as file:
@@ -512,7 +514,7 @@ def main() -> None:
     terminal.add_argument("--xterm-dir", type=Path)
     web.add_argument("--target-url", required=True)
     args = parser.parse_args()
-    if args.mode == "web" and urlsplit(args.target_url).scheme not in ("http", "https"):
+    if args.mode == "web" and urlsplit(str(args.target_url)).scheme not in ("http", "https"):
         parser.error("Expected an HTTP or HTTPS target")
     if args.mode == "pty" and any(
         not pair.partition("=")[0] or "=" not in pair for pair in args.env
