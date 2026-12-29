@@ -1,265 +1,173 @@
 #!/usr/bin/env -S python3 -B
-"""Offline structural, boundary, and contract validator for TideFrame."""
-
-from __future__ import annotations
-
 import argparse
+import ast
+import io
 import re
 import sys
+import tokenize
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote
 
 sys.dont_write_bytecode = True
 
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-INLINE_CODE_RE = re.compile(r"`[^`]*`")
-MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
-FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
-HOST_PATH_RE = re.compile(
-    r"(?:\x2f(?:home|Users)\x2f[^\x2f\s\"'`]+\x2f|[A-Za-z]:\x5cUsers\x5c)",
-    re.IGNORECASE,
+SKIP_SCAN_DIRS = frozenset(
+    {".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv", ".local", ".agent"}
 )
-SKILL_RUNTIME_CONFIG_RE = re.compile(
-    r"~\x2f\.(?:gemini|codex|claude|soma)\b",
-    re.IGNORECASE,
-)
-SKILL_DOMAIN_LEAK_RE = re.compile(
-    r"(?:\b(?:somad|Nextflow|nf-test|Slurm|Apptainer|OpenDAL)\b"
-    r"|soma\.toml\b"
-    r"|subworkflow\s+emits\b"
-    r"|axiomatic-engineering-coordination\b"
-    r"|\x2ftmp\x2faec-)",
-    re.IGNORECASE,
-)
-SKIP_SCAN_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", ".local", ".agent"})
+HOST_PATH_RE = re.compile(r"""(?:/(?:home|Users)/[^/\s"'\x60]+/|[A-Za-z]:\\Users\\)""", re.I)
+CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
+LINK = re.compile(r"!?\[([^\]]*)\]\(([^)]*)\)")
+CODE = re.compile(r"`([^`]*)`")
 
 
-def parse_frontmatter(text: str) -> dict[str, str] | None:
-    match = FRONTMATTER_RE.match(text)
-    if match is None:
-        return None
-    fields: dict[str, str] = {}
-    for raw_line in match.group(1).splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or ":" not in line:
+def markdown(text: str) -> tuple[set[str], list[tuple[int, str]]]:
+    anchors: set[str] = set()
+    links: list[tuple[int, str]] = []
+    fence = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        if fence:
+            if re.fullmatch(rf"\s*{fence}{fence[0]}*\s*", line):
+                fence = ""
             continue
-        key, value = line.split(":", 1)
-        cleaned = value.strip().strip("\"'")
-        fields[key.strip()] = cleaned
-    return fields
-
-
-def validate_markdown_links(
-    md_path: Path,
-    repo_root: Path,
-    errors: list[str],
-    boundary_root: Path | None = None,
-) -> None:
-    """Validate inline relative Markdown links in md_path against boundary_root."""
-    repo_resolved = repo_root.resolve()
-    boundary_resolved = (boundary_root if boundary_root is not None else repo_root).resolve()
-    rel_md = md_path.relative_to(repo_root)
-    text = md_path.read_text(encoding="utf-8")
-    in_fence = False
-    fence_char = ""
-    fence_len = 0
-
-    for lineno, line in enumerate(text.splitlines(), start=1):
-        fence_match = FENCE_RE.match(line)
-        if fence_match:
-            marker = fence_match.group(1)
-            if not in_fence:
-                in_fence = True
-                fence_char = marker[0]
-                fence_len = len(marker)
-                continue
-            if marker[0] == fence_char and len(marker) >= fence_len:
-                in_fence = False
-                continue
-        if in_fence:
+        if marker := re.match(r"^\s*(`{3,}|~{3,})", line):
+            fence = marker[1]
             continue
-
-        cleaned = INLINE_CODE_RE.sub("", line)
-        for match in MD_LINK_RE.finditer(cleaned):
-            raw_target = match.group(1).strip()
-            if not raw_target:
-                continue
-            if raw_target.startswith("<") and raw_target.endswith(">"):
-                raw_target = raw_target[1:-1].strip()
-            else:
-                raw_target = raw_target.split()[0]
-
-            lower = raw_target.lower()
-            if lower.startswith(("http://", "https://", "mailto:")) or raw_target.startswith("#"):
-                continue
-
-            path_part = unquote(raw_target.split("#", 1)[0])
-            if not path_part:
-                continue
-            resolved = (md_path.parent / path_part).resolve()
-            if not resolved.is_relative_to(boundary_resolved):
-                if boundary_resolved == repo_resolved:
-                    errors.append(
-                        f"{rel_md}:{lineno}: link '{raw_target}' escapes repository root"
-                    )
-                else:
-                    boundary_label = (
-                        boundary_resolved.relative_to(repo_resolved)
-                        if boundary_resolved.is_relative_to(repo_resolved)
-                        else boundary_resolved
-                    )
-                    errors.append(
-                        f"{rel_md}:{lineno}: link '{raw_target}' escapes boundary '{boundary_label}'"
-                    )
-                continue
-            if not resolved.exists():
-                errors.append(f"{rel_md}:{lineno}: broken relative link '{raw_target}'")
+        if heading := re.match(r"^#{1,6}\s+(.*?)(?:\s+#+\s*)?$", line):
+            title = CODE.sub(r"\1", LINK.sub(r"\1", heading[1]))
+            title = title.replace("*", "").replace("~", "").strip().lower()
+            slug = anchor = re.sub(r"[^\w\- ]", "", title).replace(" ", "-")
+            index = 0
+            while anchor in anchors:
+                index += 1
+                anchor = f"{slug}-{index}"
+            anchors.add(anchor)
+        for match in LINK.finditer(CODE.sub("", line)):
+            raw = match[2].strip()
+            target = raw[1:-1] if re.fullmatch(r"<.*>", raw) else raw.partition(" ")[0]
+            if target and not target.lower().startswith(("http://", "https://", "mailto:")):
+                links.append((number, target))
+    return anchors, links
 
 
-def validate_leaks_and_python(repo_root: Path, errors: list[str]) -> None:
-    skills_root = (repo_root / "skills").resolve()
-    for path in sorted(repo_root.rglob("*")):
-        rel_path = path.relative_to(repo_root)
-        if path.is_dir():
-            if path.name == "__pycache__" and path.resolve().is_relative_to(skills_root):
-                errors.append(f"{rel_path}: __pycache__ residue inside skills/")
-            continue
-        if not path.is_file() or any(part in SKIP_SCAN_DIRS for part in rel_path.parts):
-            continue
-
-        is_in_skills = path.resolve().is_relative_to(skills_root)
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            if path.suffix == ".py":
-                errors.append(f"{rel_path}: unreadable Python file: {exc}")
-            elif isinstance(exc, OSError):
-                errors.append(f"{rel_path}: unreadable file: {exc}")
-            continue
-        if path.suffix == ".py":
-            try:
-                compile(text, str(rel_path), "exec")
-            except SyntaxError as exc:
-                errors.append(f"{rel_path}:{exc.lineno or 1}: Python syntax error: {exc.msg}")
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            if HOST_PATH_RE.search(line):
-                errors.append(f"{rel_path}:{lineno}: absolute host path leak detected")
-            if is_in_skills:
-                if SKILL_RUNTIME_CONFIG_RE.search(line):
-                    errors.append(f"{rel_path}:{lineno}: host runtime config path leak inside skill")
-                if leak := SKILL_DOMAIN_LEAK_RE.search(line):
-                    errors.append(
-                        f"{rel_path}:{lineno}: single-stack or legacy identifier leak inside skill: {leak[0]!r}"
-                    )
-
-
-def validate_skills(repo_root: Path, errors: list[str]) -> None:
-    skills_dir = repo_root / "skills"
-    if not skills_dir.is_dir():
-        errors.append("missing required 'skills/' directory")
+def check_python(rel: Path, text: str, errors: list[str]) -> None:
+    if rel.match("skills/*/scripts/*.py") and not text.startswith("#!"):
+        errors.append(f"{rel}:1: missing Python shebang")
+    try:
+        tree = ast.parse(text, filename=str(rel))
+    except SyntaxError as exc:
+        errors.append(f"{rel}:{exc.lineno or 1}: Python syntax error: {exc.msg}")
         return
-    skills_resolved = skills_dir.resolve()
+    scopes = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    for node in ast.walk(tree):
+        if isinstance(node, scopes) and ast.get_docstring(node, clean=False) is not None:
+            line = 1 if isinstance(node, ast.Module) else node.lineno
+            errors.append(f"{rel}:{line}: docstring forbidden by code-as-fact rule")
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            shebang = tok.start[0] == 1 and tok.string.startswith("#!")
+            if tok.type == tokenize.COMMENT and not shebang:
+                errors.append(f"{rel}:{tok.start[0]}: comment forbidden by code-as-fact rule")
+    except tokenize.TokenError as exc:
+        errors.append(f"{rel}: Python syntax error: {exc}")
 
-    skill_dirs: list[Path] = []
-    for entry in sorted(skills_dir.iterdir()):
-        if entry.name.startswith("."):
-            continue
-        if not entry.is_dir():
-            errors.append(f"skills/{entry.name}: unexpected non-directory entry in skills/")
-            continue
-        skill_resolved = entry.resolve()
-        if not skill_resolved.is_relative_to(skills_resolved):
-            errors.append(f"skills/{entry.name}: skill directory symlink escapes skills/")
-            continue
 
-        skill_md = entry / "SKILL.md"
-        if not skill_md.is_file():
-            errors.append(f"skills/{entry.name}: missing required SKILL.md")
-            continue
-
-        fields = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
-        if fields is None:
-            errors.append(f"skills/{entry.name}/SKILL.md: missing YAML frontmatter")
-        else:
-            if fields.get("name") != entry.name:
-                errors.append(
-                    f"skills/{entry.name}/SKILL.md: frontmatter 'name' ({fields.get('name')!r}) must match directory '{entry.name}'"
-                )
-            if not fields.get("description"):
-                errors.append(f"skills/{entry.name}/SKILL.md: missing frontmatter 'description'")
-
-        for item in sorted(entry.rglob("*")):
-            if item.is_symlink() and not item.resolve().is_relative_to(skill_resolved):
-                rel_item = item.relative_to(repo_root)
-                errors.append(f"{rel_item}: symlink escapes skill boundary '{entry.name}'")
-                continue
-            if item.is_file() and item.suffix == ".md":
-                validate_markdown_links(item, repo_root, errors, boundary_root=skill_resolved)
-
-        scripts_dir = entry / "scripts"
-        if scripts_dir.is_dir():
-            for script in sorted(scripts_dir.glob("*.py")):
-                try:
-                    with script.open("rb") as stream:
-                        first_line = stream.readline()
-                except OSError:
-                    continue  # The syntax scan reports unreadable scripts.
-                if not first_line.startswith(b"#!"):
-                    errors.append(f"{script.relative_to(repo_root)}:1: missing Python shebang")
-        skill_dirs.append(entry)
-
-    if not skill_dirs:
-        errors.append("skills/: no skill directories found")
+def check_manifest(rel: Path, text: str, errors: list[str]) -> None:
+    if not (header := re.match(r"\A---\n(.*?)\n---(?:\n|\Z)", text, re.S)):
+        errors.append(f"{rel}: missing YAML frontmatter")
+        return
+    fields = {
+        k: v.strip().strip("\"'").strip()
+        for k, v in re.findall(r"^(\w+):([^\n]*)", header[1], re.M)
+    }
+    if fields.get("name") != rel.parent.name:
+        errors.append(f"{rel}: frontmatter 'name' must match directory '{rel.parent.name}'")
+    if not fields.get("description"):
+        errors.append(f"{rel}: missing frontmatter 'description'")
 
 
 def validate_repo(repo_root: Path) -> list[str]:
+    root = repo_root.resolve()
     errors: list[str] = []
-    repo_root = repo_root.resolve()
+    skills = root / "skills"
+    if not skills.is_dir():
+        errors.append("missing required 'skills/' directory")
+    elif not any(p.is_dir() and not p.name.startswith(".") for p in skills.iterdir()):
+        errors.append("skills/: no skill directories found")
+    for required in ("README.md", "docs/PHILOSOPHY.md"):
+        if not (root / required).is_file():
+            errors.append(f"missing required '{required}'")
 
-    if (repo_root / "plugins").exists():
-        errors.append("plugins/: legacy AGY plugin wrapper must not exist")
+    @cache
+    def document(path: Path) -> tuple[set[str], list[tuple[int, str]]]:
+        try:
+            return markdown(path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, OSError) as exc:
+            errors.append(f"{path.relative_to(root, walk_up=True)}: unreadable Markdown: {exc}")
+            return set(), []
 
-    validate_skills(repo_root, errors)
-
-    root_readme = repo_root / "README.md"
-    if not root_readme.is_file():
-        errors.append("missing required 'README.md'")
-    else:
-        validate_markdown_links(root_readme, repo_root, errors)
-
-    philosophy = repo_root / "docs" / "PHILOSOPHY.md"
-    if not philosophy.is_file():
-        errors.append("missing required 'docs/PHILOSOPHY.md'")
-
-    docs_dir = repo_root / "docs"
-    if docs_dir.is_dir():
-        for md_file in sorted(docs_dir.rglob("*.md")):
-            if md_file.is_file():
-                validate_markdown_links(md_file, repo_root, errors)
-
-    validate_leaks_and_python(repo_root, errors)
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root)
+        inside = rel.parts[0] == "skills"
+        boundary = root / Path(*rel.parts[:2]) if inside else root
+        if inside and path.name == "__pycache__" and path.is_dir():
+            errors.append(f"{rel}: __pycache__ residue inside skills/")
+        if inside and path.is_symlink() and not path.resolve().is_relative_to(boundary):
+            errors.append(f"{rel}: symlink escapes boundary '{boundary.relative_to(root)}'")
+            continue
+        if SKIP_SCAN_DIRS.intersection(rel.parts):
+            continue
+        if path.parent == skills:
+            if not path.is_dir():
+                errors.append(f"{rel}: unexpected non-directory entry in skills/")
+            elif not path.name.startswith(".") and not (path / "SKILL.md").is_file():
+                errors.append(f"{rel}: missing required SKILL.md")
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError) as exc:
+            if path.suffix in {".py", ".md"} or isinstance(exc, OSError):
+                errors.append(f"{rel}: unreadable file: {exc}")
+            continue
+        if path.suffix == ".py":
+            check_python(rel, text, errors)
+        if path == boundary / "SKILL.md" and inside:
+            check_manifest(rel, text, errors)
+        for number, line in enumerate(text.splitlines(), 1):
+            if HOST_PATH_RE.search(line):
+                errors.append(f"{rel}:{number}: absolute host path leak detected")
+            if inside and CJK_RE.search(line):
+                errors.append(f"{rel}:{number}: CJK character inside skill")
+        if path.suffix.lower() != ".md" or not (inside or rel.parts[0] in {"docs", "README.md"}):
+            continue
+        for number, target in document(path.resolve())[1]:
+            name, sep, fragment = target.partition("#")
+            dest = (path.parent / unquote(name)).resolve() if name else path.resolve()
+            where = f"{rel}:{number}"
+            if not dest.is_relative_to(boundary):
+                label = f"boundary '{boundary.relative_to(root)}'" if inside else "repository root"
+                errors.append(f"{where}: link '{target}' escapes {label}")
+            elif not dest.exists():
+                errors.append(f"{where}: broken relative link '{target}'")
+            elif (
+                sep
+                and dest.is_file()
+                and dest.suffix.lower() == ".md"
+                and unquote(fragment) not in document(dest)[0]
+            ):
+                errors.append(f"{where}: broken heading anchor '{target}'")
     return errors
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Validate TideFrame offline repository structure, boundaries, and skill contracts."
-    )
-    parser.add_argument(
-        "--repo-root",
-        type=Path,
-        default=Path(__file__).resolve().parent.parent,
-        help="Path to repository root (default: parent of scripts/).",
-    )
-    args = parser.parse_args(argv)
-
-    errors = validate_repo(args.repo_root)
-    if errors:
-        for err in errors:
-            print(f"[ERROR] {err}", file=sys.stderr)
-        return 1
-    print("OK: TideFrame repository validation passed (offline structural).")
-    return 0
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    errors = validate_repo(parser.parse_args().repo_root)
+    for error in errors:
+        print(f"[ERROR] {error}", file=sys.stderr)
+    if not errors:
+        print("OK: TideFrame repository validation passed (offline structural).")
+    return int(bool(errors))
 
 
 if __name__ == "__main__":
