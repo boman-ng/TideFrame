@@ -93,7 +93,7 @@ class Report:
             "id": key,
             "status": "warning" if count else "done",
             "level": "L3",
-            "sha": self.sha[:7] if self.sha else None,
+            "sha": self.sha,
             "p0_kept": count,
             "verdict": f"{verdict}\nFiltered {dropped} low-risk item(s); "
             f"{high} high-likelihood P1 item(s) queued for triage.",
@@ -189,7 +189,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("report", type=Path)
     parser.add_argument("--expect-sha")
-    parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--run-dir", type=Path, default=trace.default_run_dir())
     parser.add_argument("--node-id")
     args = parser.parse_args()
     try:

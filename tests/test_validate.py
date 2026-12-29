@@ -64,9 +64,10 @@ class TestValidator(unittest.TestCase):
 """,
         )
         self.write(SCRIPT, "#!/usr/bin/env python3\nvalue = '# literal'\n")
-        for directory in (".local", ".agent", ".ruff_cache"):
+        for directory in (".local", ".agent", ".ruff_cache", ".venv"):
             self.write(Path(directory) / "bad.py", "invalid = " + HOST_PATHS[0])
             self.write(SKILL / directory / "bad.md", "[bad](missing) \u4e2d")
+        (self.root / SKILL / ".venv/python").symlink_to(sys.executable)
         self.assert_passes(validate("--repo-root", self.root))
 
     def test_layout(self) -> None:

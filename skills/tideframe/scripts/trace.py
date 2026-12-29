@@ -164,9 +164,9 @@ def layout(state: Record, nodes: dict[str, Record], edges: list[Record]) -> None
             parents.append(source)
     graph = TopologicalSorter[str]()
     for key, node in nodes.items():
-        if node["parents"] and ("edge_kind" in node or "edge_label" in node):
-            new_kind = node.pop("edge_kind", None)
-            new_label = node.pop("edge_label", None)
+        new_kind = node.pop("edge_kind", None)
+        new_label = node.pop("edge_label", None)
+        if node["parents"] and (new_kind is not None or new_label is not None):
             for parent in node["parents"]:
                 previous = links.pop((parent, key), {})
                 kind = new_kind or previous.get("kind", "normal")
@@ -331,8 +331,6 @@ def edit(run: Path, command: str, fields: Record) -> Generator[Record, None, Non
 
 
 def hook(run: Path | None, action: Callable[[Record], None] | None = None) -> str | None:
-    if run is None and (env := os.getenv("RUN_DIR")):
-        run = Path(env)
     if run is None or not (run / "trace.json").is_file():
         return None
     try:
@@ -359,6 +357,10 @@ def record(state: Record, node: Record, **defaults: str) -> None:
     update(state, {"nodes": [node]})
 
 
+def default_run_dir() -> Path | None:
+    return Path(env) if (env := os.getenv("RUN_DIR")) else None
+
+
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -366,7 +368,7 @@ def arguments() -> argparse.Namespace:
         commands.add_parser(k) for k in ("init", "node", "batch", "finalize")
     )
     for command in (init, node, batch, close):
-        command.add_argument("--run-dir", type=Path, default=os.getenv("RUN_DIR"))
+        command.add_argument("--run-dir", type=Path, default=default_run_dir())
     init.add_argument("--title", required=True)
     init.add_argument("--track", choices=TRACKS, required=True)
     init.add_argument("--keep", type=int, default=20)

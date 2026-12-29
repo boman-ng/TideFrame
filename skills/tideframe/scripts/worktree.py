@@ -20,10 +20,9 @@ sys.path = [p for p in sys.path if Path(p or ".").resolve() != SCRIPTS_DIR]
 if str(SKILL_ROOT) not in sys.path:
     sys.path.insert(0, str(SKILL_ROOT))
 
-from scripts.trace import require
-
 from scripts import trace
 
+require = trace.require
 EPHEMERAL = ("t3/", "wip/")
 
 DISPOSABLE_DIRS = (
@@ -152,7 +151,7 @@ def integration(
             paths.insert(0, f"Gate passed · {args.check_cmd}\n")
         node.update(
             status="done",
-            sha=sha[:7],
+            sha=sha,
             level="L4" if checked else "L2",
             excerpt="\n".join(paths),
             **counts,
@@ -162,7 +161,7 @@ def integration(
         defaults["verdict"] = f"Integrated changes across {counts['files']} file(s)." + (
             "\nSlice gate check passed." if checked else ""
         )
-        trace.totals(state, sha[:7])
+        trace.totals(state, sha)
     trace.record(state, node, **defaults)
 
 
@@ -285,16 +284,15 @@ def main() -> int:
     clean_parser = commands.add_parser("clean")
     for command in (pick, clean_parser):
         command.add_argument("--repo", type=Path, default=Path.cwd())
+        command.add_argument("--run-dir", type=Path, default=trace.default_run_dir())
     pick.add_argument("--worktree", type=Path, required=True)
     pick.add_argument("--base")
     pick.add_argument("--owned", nargs="+", action="extend", default=[])
     pick.add_argument("--rewrite-message")
     pick.add_argument("--check-cmd")
     pick.add_argument("--log-file", type=Path)
-    pick.add_argument("--run-dir", type=Path)
     pick.add_argument("--node-id")
     pick.add_argument("--verdict")
-    clean_parser.add_argument("--run-dir", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "integrate":

@@ -52,6 +52,12 @@ class TraceTests(unittest.TestCase):
         )
 
     def test_default_output_keeps_git_status_clean(self) -> None:
+        self.env["RUN_DIR"] = ""
+        result = subprocess.run(
+            [SCRIPT, "finalize"], cwd=self.repo, env=self.env, capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Provide --run-dir or set RUN_DIR", result.stderr)
         with tempfile.TemporaryDirectory() as run:
             self.run_dir = Path(run)
             self.trace("init", "--title", "Test", "--track", "Direct")
@@ -82,7 +88,8 @@ class TraceTests(unittest.TestCase):
         self.init()
         self.assertEqual(self.exclude.read_text(), "/logs/\n!/logs/\n")
         self.exclude.write_text("")
-        state = self.trace("node", "--id", "review", "--level", "L5")
+        state = self.trace("node", "--id", "review", "--level", "L5", "--edge-label", "root")
+        self.assertNotIn("edge_label", state["nodes"][0])
         self.assertEqual(state["nodes"][0]["level"], "L5")
         self.trace("finalize")
         self.assertEqual(self.exclude.read_text(), "")

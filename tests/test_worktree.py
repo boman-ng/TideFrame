@@ -50,16 +50,8 @@ class IntegrationTests(unittest.TestCase):
         return self.execute("git", *args).strip()
 
     def cli(self, command: str, *args: str | Path, code: int = 0) -> str:
-        return self.execute(
-            SCRIPTS / "worktree.py",
-            command,
-            "--repo",
-            self.repo,
-            "--run-dir",
-            self.run_dir,
-            *args,
-            code=code,
-        )
+        options = ("--repo", self.repo, "--run-dir", self.run_dir)
+        return self.execute(SCRIPTS / "worktree.py", command, *options, *args, code=code)
 
     def prepare(self, subject: str = "feat(core): add feature") -> None:
         self.git("worktree", "add", "-b", "t3/feature", self.wt)
@@ -131,7 +123,8 @@ class IntegrationTests(unittest.TestCase):
             (directory / "file").touch()
         report = self.run_dir / "report.md"
         report.write_text("Findings")
-        output = self.cli("clean")
+        self.env["RUN_DIR"] = str(self.run_dir)
+        output = self.execute(SCRIPTS / "worktree.py", "clean")
         for directory in disposable:
             self.assertFalse(directory.exists())
         self.assertEqual(report.read_text(), "Findings")

@@ -11,9 +11,7 @@ from urllib.parse import unquote
 
 sys.dont_write_bytecode = True
 
-SKIP_SCAN_DIRS = frozenset(
-    {".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv", ".local", ".agent"}
-)
+SKIP_SCAN_DIRS = frozenset({".git", ".pytest_cache", ".ruff_cache", ".venv", ".local", ".agent"})
 HOST_PATH_RE = re.compile(r"""(?:/(?:home|Users)/[^/\s"'\x60]+/|[A-Za-z]:\\Users\\)""", re.I)
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)]*)\)")
@@ -62,13 +60,10 @@ def check_python(rel: Path, text: str, errors: list[str]) -> None:
         if isinstance(node, scopes) and ast.get_docstring(node, clean=False) is not None:
             line = 1 if isinstance(node, ast.Module) else node.lineno
             errors.append(f"{rel}:{line}: docstring forbidden by code-as-fact rule")
-    try:
-        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-            shebang = tok.start[0] == 1 and tok.string.startswith("#!")
-            if tok.type == tokenize.COMMENT and not shebang:
-                errors.append(f"{rel}:{tok.start[0]}: comment forbidden by code-as-fact rule")
-    except tokenize.TokenError as exc:
-        errors.append(f"{rel}: Python syntax error: {exc}")
+    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+        shebang = tok.start[0] == 1 and tok.string.startswith("#!")
+        if tok.type == tokenize.COMMENT and not shebang:
+            errors.append(f"{rel}:{tok.start[0]}: comment forbidden by code-as-fact rule")
 
 
 def check_manifest(rel: Path, text: str, errors: list[str]) -> None:
@@ -97,24 +92,21 @@ def validate_repo(repo_root: Path) -> list[str]:
         if not (root / required).is_file():
             errors.append(f"missing required '{required}'")
 
-    @cache
-    def document(path: Path) -> tuple[set[str], list[tuple[int, str]]]:
-        try:
-            return markdown(path.read_text(encoding="utf-8"))
-        except (UnicodeDecodeError, OSError) as exc:
-            errors.append(f"{path.relative_to(root, walk_up=True)}: unreadable Markdown: {exc}")
-            return set(), []
-
+    read = cache(Path.read_text)
+    anchors: dict[Path, set[str]] = {}
+    links: list[tuple[Path, Path, int, str]] = []
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
+        if SKIP_SCAN_DIRS.intersection(rel.parts):
+            continue
         inside = rel.parts[0] == "skills"
         boundary = root / Path(*rel.parts[:2]) if inside else root
-        if inside and path.name == "__pycache__" and path.is_dir():
-            errors.append(f"{rel}: __pycache__ residue inside skills/")
         if inside and path.is_symlink() and not path.resolve().is_relative_to(boundary):
             errors.append(f"{rel}: symlink escapes boundary '{boundary.relative_to(root)}'")
             continue
-        if SKIP_SCAN_DIRS.intersection(rel.parts):
+        if "__pycache__" in rel.parts:
+            if inside and path.name == "__pycache__" and path.is_dir():
+                errors.append(f"{rel}: __pycache__ residue inside skills/")
             continue
         if path.parent == skills:
             if not path.is_dir():
@@ -123,13 +115,15 @@ def validate_repo(repo_root: Path) -> list[str]:
                 errors.append(f"{rel}: missing required SKILL.md")
         if not path.is_file():
             continue
+        suffix = path.suffix.lower()
         try:
-            text = path.read_text(encoding="utf-8")
+            resolved = path.resolve()
+            text = read(resolved, encoding="utf-8")
         except (UnicodeDecodeError, OSError) as exc:
-            if path.suffix in {".py", ".md"} or isinstance(exc, OSError):
+            if suffix in {".py", ".md"} or isinstance(exc, OSError):
                 errors.append(f"{rel}: unreadable file: {exc}")
             continue
-        if path.suffix == ".py":
+        if suffix == ".py":
             check_python(rel, text, errors)
         if path == boundary / "SKILL.md" and inside:
             check_manifest(rel, text, errors)
@@ -138,24 +132,27 @@ def validate_repo(repo_root: Path) -> list[str]:
                 errors.append(f"{rel}:{number}: absolute host path leak detected")
             if inside and CJK_RE.search(line):
                 errors.append(f"{rel}:{number}: CJK character inside skill")
-        if path.suffix.lower() != ".md" or not (inside or rel.parts[0] in {"docs", "README.md"}):
-            continue
-        for number, target in document(path.resolve())[1]:
-            name, sep, fragment = target.partition("#")
-            dest = (path.parent / unquote(name)).resolve() if name else path.resolve()
-            where = f"{rel}:{number}"
-            if not dest.is_relative_to(boundary):
-                label = f"boundary '{boundary.relative_to(root)}'" if inside else "repository root"
-                errors.append(f"{where}: link '{target}' escapes {label}")
-            elif not dest.exists():
-                errors.append(f"{where}: broken relative link '{target}'")
-            elif (
-                sep
-                and dest.is_file()
-                and dest.suffix.lower() == ".md"
-                and unquote(fragment) not in document(dest)[0]
-            ):
-                errors.append(f"{where}: broken heading anchor '{target}'")
+        if suffix == ".md":
+            anchors[resolved], targets = markdown(text)
+            if inside or rel.parts[0] in {"docs", "README.md"}:
+                links.extend((rel, boundary, n, target) for n, target in targets)
+
+    for rel, boundary, number, target in links:
+        path = root / rel
+        name, sep, fragment = target.partition("#")
+        dest = (path.parent / unquote(name)).resolve() if name else path.resolve()
+        where = f"{rel}:{number}"
+        if not dest.is_relative_to(boundary):
+            label = (
+                f"boundary '{boundary.relative_to(root)}'"
+                if boundary != root
+                else "repository root"
+            )
+            errors.append(f"{where}: link '{target}' escapes {label}")
+        elif not dest.exists():
+            errors.append(f"{where}: broken relative link '{target}'")
+        elif sep and dest in anchors and unquote(fragment) not in anchors[dest]:
+            errors.append(f"{where}: broken heading anchor '{target}'")
     return errors
 
 
