@@ -1,27 +1,52 @@
-#!/usr/bin/env python3
-"""Offline structural validator and optional fail-closed AGY CLI bridge for TideFrame."""
+#!/usr/bin/env -S python3 -B
+"""Offline structural, boundary, and contract validator for TideFrame."""
 
 from __future__ import annotations
 
 import argparse
-import json
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
 
+sys.dont_write_bytecode = True
+
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 HOST_PATH_RE = re.compile(
     r"(?:\x2f(?:home|Users)\x2f[^\x2f\s\"'`]+\x2f|[A-Za-z]:\x5cUsers\x5c)",
     re.IGNORECASE,
 )
-PLUGIN_GEMINI_PATH_RE = re.compile(r"~\x2f\.gemini\x2f")
-SKIP_SCAN_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", ".local"})
-AGY_TIMEOUT_SECONDS = 30
+SKILL_RUNTIME_CONFIG_RE = re.compile(
+    r"~\x2f\.(?:gemini|codex|claude|soma)\b",
+    re.IGNORECASE,
+)
+SKILL_DOMAIN_LEAK_RE = re.compile(
+    r"(?:\b(?:somad|Nextflow|nf-test|Slurm|Apptainer|OpenDAL)\b"
+    r"|soma\.toml\b"
+    r"|subworkflow\s+emits\b"
+    r"|axiomatic-engineering-coordination\b"
+    r"|\x2ftmp\x2faec-)",
+    re.IGNORECASE,
+)
+SKIP_SCAN_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", ".local", ".agent"})
+
+
+def parse_frontmatter(text: str) -> dict[str, str] | None:
+    match = FRONTMATTER_RE.match(text)
+    if match is None:
+        return None
+    fields: dict[str, str] = {}
+    for raw_line in match.group(1).splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        cleaned = value.strip().strip("\"'")
+        fields[key.strip()] = cleaned
+    return fields
 
 
 def validate_markdown_links(
@@ -91,135 +116,125 @@ def validate_markdown_links(
                 errors.append(f"{rel_md}:{lineno}: broken relative link '{raw_target}'")
 
 
-def validate_host_path_leaks(repo_root: Path, errors: list[str]) -> None:
-    plugins_root = (repo_root / "plugins").resolve()
+def validate_python_file(py_path: Path, repo_root: Path, errors: list[str]) -> None:
+    rel_py = py_path.relative_to(repo_root)
+    try:
+        source = py_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        errors.append(f"{rel_py}: unreadable Python file: {exc}")
+        return
+    try:
+        compile(source, str(rel_py), "exec")
+    except SyntaxError as exc:
+        errors.append(f"{rel_py}:{exc.lineno or 1}: Python syntax error: {exc.msg}")
+
+
+def validate_leaks_and_python(repo_root: Path, errors: list[str]) -> None:
+    skills_root = (repo_root / "skills").resolve()
     for path in sorted(repo_root.rglob("*")):
-        if not path.is_file():
-            continue
         rel_parts = path.relative_to(repo_root).parts
-        if any(part in SKIP_SCAN_DIRS for part in rel_parts):
+        if path.is_dir():
+            if path.name == "__pycache__" and path.resolve().is_relative_to(skills_root):
+                errors.append(f"{path.relative_to(repo_root)}: __pycache__ residue inside skills/")
             continue
+        if not path.is_file() or any(part in SKIP_SCAN_DIRS for part in rel_parts):
+            continue
+
+        is_in_skills = path.resolve().is_relative_to(skills_root)
+        if path.suffix == ".py":
+            validate_python_file(path, repo_root, errors)
+
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
 
         rel_path = path.relative_to(repo_root)
-        is_in_plugins = path.resolve().is_relative_to(plugins_root)
         for lineno, line in enumerate(text.splitlines(), start=1):
             if HOST_PATH_RE.search(line):
                 errors.append(f"{rel_path}:{lineno}: absolute host path leak detected")
-            if is_in_plugins and PLUGIN_GEMINI_PATH_RE.search(line):
-                errors.append(f"{rel_path}:{lineno}: host runtime config path leak inside plugin")
+            if is_in_skills:
+                if SKILL_RUNTIME_CONFIG_RE.search(line):
+                    errors.append(f"{rel_path}:{lineno}: host runtime config path leak inside skill")
+                if leak := SKILL_DOMAIN_LEAK_RE.search(line):
+                    errors.append(
+                        f"{rel_path}:{lineno}: single-stack or legacy identifier leak inside skill: {leak[0]!r}"
+                    )
 
 
-def validate_agy_plugins(
-    plugin_dirs: list[Path],
-    repo_root: Path,
-    errors: list[str],
-) -> None:
-    """Delegate plugin manifest & skill schema validation strictly to the platform agy CLI."""
-    agy_bin = shutil.which("agy")
-    if agy_bin is None:
-        errors.append("--require-agy specified, but 'agy' CLI was not found on PATH")
+def validate_skills(repo_root: Path, errors: list[str]) -> None:
+    skills_dir = repo_root / "skills"
+    if not skills_dir.is_dir():
+        errors.append("missing required 'skills/' directory")
         return
+    skills_resolved = skills_dir.resolve()
 
-    for plugin_dir in plugin_dirs:
-        rel_dir = plugin_dir.relative_to(repo_root)
-        try:
-            proc = subprocess.run(
-                [agy_bin, "plugin", "validate", str(plugin_dir), "--strict", "--json"],
-                capture_output=True,
-                text=True,
-                timeout=AGY_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            errors.append(f"{rel_dir}: failed to execute agy plugin validate: {exc}")
-            continue
-
-        try:
-            payload = json.loads(proc.stdout)
-        except json.JSONDecodeError as exc:
-            errors.append(
-                f"{rel_dir}: agy plugin validate returned invalid JSON (exit {proc.returncode}): {exc}"
-            )
-            continue
-
-        if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
-            errors.append(f"{rel_dir}: agy JSON response missing 'findings' list")
-            continue
-
-        bad_findings: list[str] = []
-        for item in payload["findings"]:
-            if not isinstance(item, dict) or not isinstance(item.get("severity"), str):
-                errors.append(f"{rel_dir}: malformed finding entry in agy JSON output")
-                continue
-            if item["severity"] in ("error", "warning"):
-                bad_findings.append(f"{item['severity']}: {item.get('message', '')}")
-
-        if bad_findings:
-            errors.append(f"{rel_dir}: agy strict findings: {'; '.join(bad_findings)}")
-        if proc.returncode != 0:
-            errors.append(
-                f"{rel_dir}: agy plugin validate exited {proc.returncode}: {proc.stderr.strip()}"
-            )
-
-
-def validate_repo(repo_root: Path, require_agy: bool = False) -> list[str]:
-    errors: list[str] = []
-    repo_root = repo_root.resolve()
-
-    plugins_dir = repo_root / "plugins"
-    if not plugins_dir.is_dir():
-        errors.append("missing required 'plugins/' directory")
-        return errors
-    plugins_resolved = plugins_dir.resolve()
-
-    plugin_dirs: list[Path] = []
-    for entry in sorted(plugins_dir.iterdir()):
+    skill_dirs: list[Path] = []
+    for entry in sorted(skills_dir.iterdir()):
         if entry.name.startswith("."):
             continue
         if not entry.is_dir():
-            errors.append(f"plugins/{entry.name}: unexpected non-directory entry in plugins/")
+            errors.append(f"skills/{entry.name}: unexpected non-directory entry in skills/")
             continue
-        plugin_resolved = entry.resolve()
-        if not plugin_resolved.is_relative_to(plugins_resolved):
-            errors.append(f"plugins/{entry.name}: plugin directory symlink escapes plugins/")
+        skill_resolved = entry.resolve()
+        if not skill_resolved.is_relative_to(skills_resolved):
+            errors.append(f"skills/{entry.name}: skill directory symlink escapes skills/")
             continue
 
-        pjson_path = entry / "plugin.json"
-        if not pjson_path.is_file():
-            errors.append(f"plugins/{entry.name}: missing required plugin.json")
+        skill_md = entry / "SKILL.md"
+        if not skill_md.is_file():
+            errors.append(f"skills/{entry.name}: missing required SKILL.md")
             continue
-        try:
-            pjson = json.loads(pjson_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"plugins/{entry.name}/plugin.json: invalid JSON: {exc}")
-            continue
-        if not isinstance(pjson, dict):
-            errors.append(f"plugins/{entry.name}/plugin.json: root must be a JSON object")
-            continue
-        if pjson.get("name") != entry.name:
-            errors.append(
-                f"plugins/{entry.name}/plugin.json: 'name' ({pjson.get('name')!r}) must match directory '{entry.name}'"
-            )
+
+        fields = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+        if fields is None:
+            errors.append(f"skills/{entry.name}/SKILL.md: missing YAML frontmatter")
+        else:
+            if fields.get("name") != entry.name:
+                errors.append(
+                    f"skills/{entry.name}/SKILL.md: frontmatter 'name' ({fields.get('name')!r}) must match directory '{entry.name}'"
+                )
+            if not fields.get("description"):
+                errors.append(f"skills/{entry.name}/SKILL.md: missing frontmatter 'description'")
 
         for item in sorted(entry.rglob("*")):
-            if item.is_symlink() and not item.resolve().is_relative_to(plugin_resolved):
+            if item.is_symlink() and not item.resolve().is_relative_to(skill_resolved):
                 rel_item = item.relative_to(repo_root)
-                errors.append(f"{rel_item}: symlink escapes plugin boundary '{entry.name}'")
+                errors.append(f"{rel_item}: symlink escapes skill boundary '{entry.name}'")
                 continue
             if item.is_file() and item.suffix == ".md":
-                validate_markdown_links(item, repo_root, errors, boundary_root=plugin_resolved)
-        plugin_dirs.append(entry)
+                validate_markdown_links(item, repo_root, errors, boundary_root=skill_resolved)
 
-    if not plugin_dirs:
-        errors.append("plugins/: no plugin directories found")
+        scripts_dir = entry / "scripts"
+        if scripts_dir.is_dir():
+            for script in sorted(scripts_dir.glob("*.py")):
+                first_line = script.read_text(encoding="utf-8").splitlines()[:1]
+                if not first_line or not first_line[0].startswith("#!"):
+                    errors.append(f"{script.relative_to(repo_root)}:1: missing Python shebang")
+        skill_dirs.append(entry)
+
+    if not skill_dirs:
+        errors.append("skills/: no skill directories found")
+
+
+def validate_repo(repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    repo_root = repo_root.resolve()
+
+    if (repo_root / "plugins").exists():
+        errors.append("plugins/: legacy AGY plugin wrapper must not exist")
+
+    validate_skills(repo_root, errors)
 
     root_readme = repo_root / "README.md"
-    if root_readme.is_file():
+    if not root_readme.is_file():
+        errors.append("missing required 'README.md'")
+    else:
         validate_markdown_links(root_readme, repo_root, errors, boundary_root=repo_root)
+
+    philosophy = repo_root / "docs" / "PHILOSOPHY.md"
+    if not philosophy.is_file():
+        errors.append("missing required 'docs/PHILOSOPHY.md'")
 
     docs_dir = repo_root / "docs"
     if docs_dir.is_dir():
@@ -227,17 +242,13 @@ def validate_repo(repo_root: Path, require_agy: bool = False) -> list[str]:
             if md_file.is_file():
                 validate_markdown_links(md_file, repo_root, errors, boundary_root=repo_root)
 
-    validate_host_path_leaks(repo_root, errors)
-
-    if require_agy:
-        validate_agy_plugins(plugin_dirs, repo_root, errors)
-
+    validate_leaks_and_python(repo_root, errors)
     return errors
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate TideFrame offline repository structure and optional AGY CLI checks."
+        description="Validate TideFrame offline repository structure, boundaries, and skill contracts."
     )
     parser.add_argument(
         "--repo-root",
@@ -245,20 +256,14 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parent.parent,
         help="Path to repository root (default: parent of scripts/).",
     )
-    parser.add_argument(
-        "--require-agy",
-        action="store_true",
-        help="Run 'agy plugin validate --strict --json' and fail closed if unavailable or failing.",
-    )
     args = parser.parse_args(argv)
 
-    errors = validate_repo(args.repo_root, require_agy=args.require_agy)
+    errors = validate_repo(args.repo_root)
     if errors:
         for err in errors:
             print(f"[ERROR] {err}", file=sys.stderr)
         return 1
-    mode = "offline + agy" if args.require_agy else "offline structural"
-    print(f"OK: TideFrame repository validation passed ({mode}).")
+    print("OK: TideFrame repository validation passed (offline structural).")
     return 0
 
 

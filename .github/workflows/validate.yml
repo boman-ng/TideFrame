@@ -22,11 +22,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile Python scripts and tests
-        run: python3 -m py_compile scripts/validate.py plugins/tideframe/scripts/tide tests/*.py
-
-      - name: Run offline structural validation (run `agy plugin validate --strict` locally before release)
-        run: python3 scripts/validate.py
+      - name: Run offline structural and syntax validation
+        run: python3 -B scripts/validate.py
 
       - name: Run behavioral and contract test suite
-        run: python3 -m unittest discover -s tests -v
+        run: python3 -B -m unittest discover -s tests -v
