@@ -37,8 +37,10 @@ Choose the narrowest effective home. Automate deterministic checks in scripts. P
 4. Smoke-test changed scripts with `python3 -B`. From the resolved skill root in the backing TideFrame repository, run the lightweight self-check below. Compare links, terminology, and portability with the snapshot. Remove generated caches and scratch files and report net line and concept changes.
 
 ```sh
-cd "$skill" &&
-(cd ../.. && uv run ruff check && uv run ruff format --check && uv run pyright) &&
-python3 -B ../../scripts/validate.py &&
-python3 -B -m unittest discover -s ../../tests -v
+cd "$skill/../.." &&
+uv run ruff check &&
+uv run ruff format --check &&
+uv run pyright &&
+uv run python3 -B scripts/validate.py &&
+uv run python3 -B -m unittest discover -s tests -v
 ```

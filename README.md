@@ -87,6 +87,6 @@ With uv installed, run these checks from the TideFrame repository root.
 uv run ruff check &&
 uv run ruff format --check &&
 uv run pyright &&
-python3 -B scripts/validate.py &&
-python3 -B -m unittest discover -s tests -v
+uv run python3 -B scripts/validate.py &&
+uv run python3 -B -m unittest discover -s tests -v
 ```

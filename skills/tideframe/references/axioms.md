@@ -43,7 +43,7 @@ Read columns in order: Build -> Refactor -> Verify. An X marks a design paramete
 
 ## Double-Loop Reasoning and Conflict Adjudication
 
-Single-Loop reasoning changes the implementation under a fixed premise. Double-Loop reasoning tests the premise that directs the fix. Seek an **Premise Counterexample**, a counterexample that breaks the inference from evidence to conclusion.
+Single-Loop reasoning changes the implementation under a fixed premise. Double-Loop reasoning tests the premise that directs the fix. Seek a **Premise Counterexample**, a counterexample that breaks the inference from evidence to conclusion.
 
 1. Introduce a port only for genuine external side effects or multiple concrete implementations. Call a deep module directly for internal logic with one implementation.
 2. Isolate drivers with side effects. Reuse pure computation and validation libraries directly when resolving dependency and layering conflicts.
