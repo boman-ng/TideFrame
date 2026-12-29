@@ -42,10 +42,24 @@ class TriageTests(unittest.TestCase):
             [
                 "VERDICT: APPROVE",
                 "TRIAGED: P2=1 P1=2 P1_high=1 P0_dropped_low=1 P0_kept=0",
+                "",
                 "HIGH_P1_TRIAGE:",
-                "- Review [src/app.py:42]",
+                "",
+                "### Review",
+                "src/app.py:42",
+                "Likelihood: high",
             ],
         )
+
+    def test_malformed_second_finding_cannot_hide_high_likelihood(self) -> None:
+        prefix = "## P0\n### F1\nLikelihood: Low\n"
+        for marker in ("#", "##", "####", "#####", "######", "-"):
+            with self.subTest(marker=marker):
+                error = self.report(f"{prefix}{marker} F2: Crash\nLikelihood: High\n", code=2)
+                if marker == "-":
+                    self.assertIn("multiple Likelihood entries in finding: F1", error)
+                else:
+                    self.assertIn(f"unexpected heading level: {marker} F2: Crash", error)
 
     def test_retains_medium_and_high_and_updates_trace(self) -> None:
         run = self.root / "run"
@@ -69,7 +83,8 @@ class TriageTests(unittest.TestCase):
         )
         output = self.report(
             "TARGET_SHA: abcdef1\n## P0\n### Loss\nLikelihood: medium\n"
-            "### Crash\nLikelihood: high\n### Rare\nLikelihood: low\n",
+            "### Crash\nLikelihood: high\n### Rare\nLikelihood: low\n"
+            "## P1\n### Review\nsrc/app.py:42\nLikelihood: high\n",
             "--expect-sha",
             "abcdef1234",
             "--run-dir",
@@ -85,6 +100,7 @@ class TriageTests(unittest.TestCase):
         (node,) = json.loads((run / "trace.json").read_text())["nodes"]
         self.assertEqual((node["id"], node["status"], node["level"]), ("verify", "warning", "L3"))
         self.assertEqual((node["sha"], node["p0_kept"]), ("abcdef1", 2))
+        self.assertTrue(node["excerpt"].endswith("HIGH_P1_TRIAGE: 1\n- Review [src/app.py:42]"))
         self.report("## P0\n### None\n", "--run-dir", run, "--node-id", "verify")
         (node,) = json.loads((run / "trace.json").read_text())["nodes"]
         self.assertEqual((node["status"], node["p0_kept"]), ("done", 0))

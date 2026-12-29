@@ -19,7 +19,7 @@ if str(SKILL_ROOT) not in sys.path:
 from scripts import trace
 
 SECTION = re.compile(r"^##\s+(P[012])\b", re.I)
-HEADING = re.compile(r"^###\s+(.+)$")
+HEADING = re.compile(r"^###(?!#)\s+(.+)$")
 EMPTY = re.compile(r"(?:(?:[-*]|###)\s+)?(?:none|n/a|nil)\.?", re.I)
 TARGET = re.compile(r"TARGET_SHA:\s*`?([0-9a-f]+)`?", re.I)
 LOCATION = re.compile(r"[\w./-]+:\d+\b")
@@ -60,7 +60,10 @@ class Finding:
         self.lines.append(raw)
         if line:
             self.body.append(line)
-        if self.likelihood is None and (match := LIKELIHOOD.match(line)):
+        if match := LIKELIHOOD.match(line):
+            if self.likelihood is not None:
+                message = f"multiple Likelihood entries in finding: {self.title}"
+                raise ValueError(message)
             self.likelihood = match.lastgroup
 
     def summary(self) -> str:
@@ -116,6 +119,9 @@ def parse(text: str, expected: str | None) -> Report:
                 raise ValueError(f"duplicate section: {level}")
             section = sections[level] = []
             empty = False
+        elif re.match(r"^#{1,6}\s+", line) and not HEADING.match(line):
+            message = f"unexpected heading level: {line}"
+            raise ValueError(message)
         elif section is None:
             if not line:
                 continue
@@ -181,8 +187,11 @@ def render(report: Report) -> Iterator[str]:
         yield ""
         yield from finding.lines
     if triage:
+        yield ""
         yield "HIGH_P1_TRIAGE:"
-        yield from (finding.summary() for finding in triage)
+        for finding in triage:
+            yield ""
+            yield from finding.lines
 
 
 def main() -> None:

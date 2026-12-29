@@ -45,7 +45,11 @@ def timestamp(value: str) -> datetime:
 
 
 def finish(record: Record, fields: Record) -> None:
-    end = fields.get("finished_at") or record.get("finished_at") or now()
+    end = (
+        fields.get("finished_at")
+        or (None if "status" in fields else record.get("finished_at"))
+        or now()
+    )
     record["finished_at"] = end
     if record.get("started_at") and "duration_sec" not in fields:
         delta = timestamp(end) - timestamp(record["started_at"])
@@ -234,7 +238,7 @@ def finalize(state: Record, fields: Record) -> None:
     finish(state, fields)
 
 
-def atomic(path: Path, content: str, *, link: bool = False) -> None:
+def atomic(path: Path, content: str, *, link: bool = False, preserve_mtime: bool = False) -> None:
     temp = path.with_name(f".trace-{os.urandom(12).hex()}")
     try:
         if link:
@@ -243,6 +247,9 @@ def atomic(path: Path, content: str, *, link: bool = False) -> None:
             fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(content)
+            if preserve_mtime and not path.is_symlink() and path.is_file():
+                prior = path.stat()
+                os.utime(temp, ns=(prior.st_atime_ns, prior.st_mtime_ns))
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
@@ -278,7 +285,7 @@ def publish(path: Path, state: Record, collect: bool) -> None:
     out = html.parent
     data = json.dumps(state, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     atomic(path, data + "\n")
-    atomic(html, PAGE.replace("{{DATA}}", data.translate(ESCAPES)))
+    atomic(html, PAGE.replace("{{DATA}}", data.translate(ESCAPES)), preserve_mtime=True)
     atomic(out / "latest.html", html.name, link=True)
     if collect:
         logs = sorted(

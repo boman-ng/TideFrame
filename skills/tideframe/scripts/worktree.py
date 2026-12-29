@@ -119,6 +119,7 @@ def land(repo: Path, original: str, commits: list[str], args: argparse.Namespace
             run_gate(repo, args.check_cmd, args.log_file)
     except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt):
         git(repo, "reset", "--hard", original)
+        git(repo, "clean", "-fd")
         raise
 
 
@@ -156,10 +157,10 @@ def integration(
             excerpt="\n".join(paths),
             **counts,
         )
-        if args.verdict:
-            node["verdict"] = args.verdict
-        defaults["verdict"] = f"Integrated changes across {counts['files']} file(s)." + (
-            "\nSlice gate check passed." if checked else ""
+        node["verdict"] = (
+            args.verdict
+            or f"Integrated changes across {counts['files']} file(s)."
+            + ("\nSlice gate check passed." if checked else "")
         )
         trace.totals(state, sha)
     trace.record(state, node, **defaults)
@@ -173,9 +174,9 @@ def integrate(repo: Path, args: argparse.Namespace) -> None:
     base = git(repo, "merge-base", args.base or original, head)
     span = f"{base}..{head}"
     commits = git(wt, "rev-list", "--no-merges", "--reverse", span).splitlines()
-    count = check_files(wt, span, args.owned)
-    check_subjects(wt, commits, args.rewrite_message)
     try:
+        count = check_files(wt, span, args.owned)
+        check_subjects(wt, commits, args.rewrite_message)
         land(repo, original, commits, args)
     except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
         reason = error.stderr if isinstance(error, subprocess.CalledProcessError) else None

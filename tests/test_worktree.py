@@ -91,30 +91,71 @@ class IntegrationTests(unittest.TestCase):
         node = self.node()
         self.assertEqual((node["status"], node["level"], node["sha"]), ("done", "L4", head[:7]))
 
+    def register_running(self) -> None:
+        self.execute(
+            SCRIPTS / "trace.py",
+            "node",
+            "--run-dir",
+            self.run_dir,
+            "--id",
+            "feature",
+            "--status",
+            "running",
+        )
+
     def test_outside_ownership_rejected(self) -> None:
         self.prepare()
+        self.register_running()
         self.assertIn("Outside --owned: feature", self.integrate("--owned", "feat", code=1))
         self.assert_retained()
+        self.assertEqual(self.node()["status"], "rolled_back")
 
     def test_invalid_subject_requires_rewrite(self) -> None:
         self.prepare("unfinished")
         self.assertIn("Invalid commit subject", self.integrate(code=1))
         self.assert_retained()
+        self.assertEqual(self.node()["status"], "rolled_back")
         self.integrate("--rewrite-message", "fix: finish")
         self.assertEqual(self.node()["level"], "L2")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "fix: finish")
 
     def test_failed_gate_restores_tracked_files_and_retains_checkout(self) -> None:
         self.prepare()
+        with (self.repo / ".git/info/exclude").open("a") as exclude:
+            exclude.write("\n.venv/\n")
+        ignored = self.repo / ".venv" / "marker"
+        ignored.parent.mkdir()
+        ignored.write_text("keep")
         error = self.integrate(
-            "--check-cmd", "cat feature && echo changed > base && exit 9", code=1
+            "--check-cmd",
+            "cat feature && echo changed > base && touch generated.txt && exit 9",
+            code=1,
         )
         self.assertIn("Check failed (exit=9):\nlanded", error)
         self.assert_retained()
+        self.assertEqual(ignored.read_text(), "keep")
         self.assertEqual((self.repo / "base").read_text(), "original\n")
         node = self.node()
         self.assertEqual(node["status"], "rolled_back")
         self.assertIn("exit=9", node["excerpt"])
+
+    def test_retry_replaces_rollback_verdict_and_timing(self) -> None:
+        self.prepare()
+        self.register_running()
+        self.integrate("--check-cmd", "exit 9", code=1)
+        failed = self.node()
+        self.assertEqual(failed["status"], "rolled_back")
+        self.integrate("--check-cmd", "test -f feature")
+        done = self.node()
+        self.assertEqual(done["status"], "done")
+        with self.subTest(field="verdict"):
+            self.assertEqual(
+                done["verdict"], "Integrated changes across 1 file(s).\nSlice gate check passed."
+            )
+        with self.subTest(field="finished_at"):
+            self.assertGreater(done["finished_at"], failed["finished_at"])
+        with self.subTest(field="duration_sec"):
+            self.assertGreater(done["duration_sec"], failed["duration_sec"])
 
     def test_clean_sweeps_scratch_and_recordings_and_preserves_reports(self) -> None:
         disposable = [self.run_dir / name for name in ("scratch", "recordings")]

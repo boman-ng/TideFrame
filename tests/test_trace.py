@@ -141,6 +141,9 @@ class TraceTests(unittest.TestCase):
         latest = self.out / "latest.html"
         pages: list[Path] = []
         for i in range(3):
+            if i == 2:
+                self.run_dir = self.repo / "run-0"
+                self.trace("node", "--id", "late", "--status", "done")
             self.run_dir = self.repo / f"run-{i}"
             page = Path(self.init()["html_path"])
             pages.append(page)
