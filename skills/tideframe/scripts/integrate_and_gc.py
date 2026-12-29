@@ -1,0 +1,256 @@
+#!/usr/bin/env -S python3 -B
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import deque
+from fnmatch import fnmatch
+from pathlib import Path
+from tempfile import TemporaryFile
+
+sys.dont_write_bytecode = True
+
+import voyage_log  # noqa: E402
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+DISPOSABLE_DIRS = ("scratch", "base-skill", "home_*", "world_*", "sandbox*", "tmp*", "__pycache__")
+
+SUBJECT = re.compile(
+    r"^(feat|fix|refactor|docs|test|chore|data|perf|build|ci)"
+    r"(\([a-zA-Z0-9_./-]+\))?!?: [\x20-\x7e]+$"
+)
+
+
+def git(repo: Path, *args: str, check: bool = True) -> str:
+    result = subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        encoding="utf-8",
+        errors="surrogateescape",
+        check=check,
+    )
+    return result.stdout.removesuffix("\n")
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def worktrees(repo: Path) -> list[Path]:
+    fields = git(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+    return [Path(f.removeprefix("worktree ")) for f in fields if f.startswith("worktree ")]
+
+
+def check_checkout(repo: Path, wt: Path) -> str:
+    require(wt.is_dir(), f"Worktree does not exist: {wt}")
+    root = Path(git(repo, "rev-parse", "--show-toplevel"))
+    require(wt != root and wt in worktrees(repo)[1:], f"Not a separate linked worktree: {wt}")
+    for path in (wt, repo):
+        require(not git(path, "status", "--porcelain"), f"Dirty checkout: {path}")
+    for state in ("CHERRY_PICK_HEAD", "sequencer", "rebase-merge", "rebase-apply", "MERGE_HEAD"):
+        path = git(repo, "rev-parse", "--path-format=absolute", "--git-path", state)
+        require(not Path(path).exists(), f"Git operation in progress: {state}")
+    return git(wt, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+
+
+def check_files(wt: Path, span: str, owned: list[str]) -> int:
+    names = git(wt, "diff", "--name-only", "--no-renames", "-z", span)
+    files = names.split("\0")[:-1]
+    if owned:
+        for name in files:
+            allowed = any(
+                name == item or name.startswith(item.rstrip("/") + "/") or fnmatch(name, item)
+                for item in owned
+            )
+            require(allowed, f"Outside --owned: {name}")
+    return len(files)
+
+
+def check_subjects(wt: Path, commits: list[str], rewrite: str | None) -> None:
+    require(bool(commits), "No non-merge commits to integrate")
+    if rewrite is not None:
+        require(len(commits) == 1, "--rewrite-message requires a single commit")
+    for commit in commits:
+        subject = git(wt, "show", "-s", "--format=%s", commit) if rewrite is None else rewrite
+        require(bool(SUBJECT.fullmatch(subject)), f"Invalid commit subject: {subject!r}")
+
+
+def run_gate(repo: Path, command: str, log: Path | None) -> None:
+    with log.open("w+b") if log else TemporaryFile() as output:
+        result = subprocess.run(
+            ["/bin/sh", "-c", command], cwd=repo, stdout=output, stderr=subprocess.STDOUT
+        )
+        if result.returncode:
+            output.seek(0)
+            tail = b"".join(deque(output, maxlen=10)).decode(errors="replace")
+            message = f"Check failed (exit={result.returncode}):\n{tail}"
+            raise ValueError(message)
+
+
+def land(repo: Path, original: str, commits: list[str], args: argparse.Namespace) -> None:
+    try:
+        git(repo, "cherry-pick", *commits)
+    except subprocess.CalledProcessError:
+        git(repo, "cherry-pick", "--abort", check=False)
+        if git(repo, "rev-parse", "HEAD") != original:
+            git(repo, "reset", "--hard", original)
+        raise
+    try:
+        if args.rewrite_message is not None:
+            git(repo, "commit", "--amend", "-m", args.rewrite_message)
+        if args.check_cmd is not None:
+            run_gate(repo, args.check_cmd, args.log_file)
+    except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt):
+        git(repo, "reset", "--hard", original)
+        raise
+
+
+def integrate(repo: Path, args: argparse.Namespace) -> None:
+    wt: Path = args.worktree.resolve()
+    branch = check_checkout(repo, wt)
+    original = git(repo, "rev-parse", "HEAD")
+    head = git(wt, "rev-parse", "HEAD")
+    base = git(repo, "merge-base", args.base or original, head)
+    span = f"{base}..{head}"
+    commits = git(wt, "rev-list", "--no-merges", "--reverse", span).splitlines()
+    count = check_files(wt, span, args.owned)
+    check_subjects(wt, commits, args.rewrite_message)
+    try:
+        land(repo, original, commits, args)
+    except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt) as error:
+        reason = error.stderr if isinstance(error, subprocess.CalledProcessError) else None
+        failure = reason or str(error) or type(error).__name__
+        voyage_log.hook(
+            args.run_dir,
+            lambda state: voyage_log.integration(state, args, branch, span, original, failure),
+        )
+        raise
+    new_head = git(repo, "rev-parse", "HEAD")
+    voyage_log.hook(
+        args.run_dir, lambda state: voyage_log.integration(state, args, branch, span, new_head)
+    )
+    require(git(wt, "rev-parse", "HEAD") == head, f"Worktree HEAD changed: {wt}")
+    require(not git(wt, "status", "--porcelain"), f"Worktree changed: {wt}")
+    git(repo, "worktree", "remove", "--force", str(wt))
+    removed = str(wt)
+    if branch and branch != "main" and git(repo, "branch", "--list", branch):
+        git(repo, "branch", "-D", "--", branch)
+        removed += f" & {branch}"
+    git(repo, "worktree", "prune")
+    sys.stdout.write(
+        f"INTEGRATED: {new_head} ({len(commits)} commits, {count} files) | GC: removed {removed}\n"
+    )
+
+
+def sweep_run_dir(run_dir: Path) -> None:
+    if not run_dir.is_dir():
+        return
+    for entry in list(run_dir.iterdir()):
+        if entry.is_dir() and any(fnmatch(entry.name, pat) for pat in DISPOSABLE_DIRS):
+            shutil.rmtree(entry)
+
+
+def ancestor_pids() -> set[int]:
+    chain: set[int] = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in chain:
+        chain.add(pid)
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            pid = int(stat.rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            break
+    return chain
+
+
+def live_run_dir_procs(run_dir: Path) -> list[str]:
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return []
+    needle = str(run_dir.resolve())
+    ignored = ancestor_pids()
+    uid = os.getuid()
+    found: list[str] = []
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit() or int(entry.name) in ignored:
+            continue
+        try:
+            if entry.stat().st_uid != uid:
+                continue
+            cmdline = (
+                (entry / "cmdline")
+                .read_bytes()
+                .replace(b"\x00", b" ")
+                .decode("utf-8", "ignore")
+                .strip()
+            )
+            cwd = os.readlink(entry / "cwd") if (entry / "cwd").exists() else ""
+        except OSError:
+            continue
+        if needle in cmdline or needle in cwd:
+            found.append(f"process: pid={entry.name} cmd={cmdline[:120]}")
+    return found
+
+
+def assert_clean(repo: Path, run_dir: Path | None) -> None:
+    for cache in SKILL_ROOT.rglob("__pycache__"):
+        shutil.rmtree(cache, ignore_errors=True)
+    if run_dir:
+        sweep_run_dir(run_dir)
+    git(repo, "worktree", "prune")
+    trees = worktrees(repo)
+    branches = git(
+        repo, "branch", "--list", "--format=%(refname:short)", "t3/*", "wip/*"
+    ).splitlines()
+    dirty = [line for line in git(repo, "status", "--porcelain").splitlines() if line]
+    procs = live_run_dir_procs(run_dir) if run_dir and run_dir.exists() else []
+    leaks = [f"worktree: {path}" for path in trees[1:]]
+    leaks.extend(f"branch: {name}" for name in branches)
+    leaks.extend(f"dirty: {line}" for line in dirty)
+    leaks.extend(procs)
+    require(not leaks, "HYGIENE: LEAKS\n" + "\n".join(leaks))
+    sys.stdout.write("HYGIENE: CLEAN (worktrees=1, ephemeral_branches=0, clean_tree=true)\n")
+
+    if path := voyage_log.hook(run_dir):
+        sys.stdout.write(f"VOYAGE: {path}\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    pick = commands.add_parser("integrate")
+    clean = commands.add_parser("assert-clean")
+    for command in (pick, clean):
+        command.add_argument("--repo", type=Path, default=Path.cwd())
+    pick.add_argument("--worktree", type=Path, required=True)
+    pick.add_argument("--base")
+    pick.add_argument("--owned", nargs="+", action="extend", default=[])
+    pick.add_argument("--rewrite-message")
+    pick.add_argument("--check-cmd")
+    pick.add_argument("--log-file", type=Path)
+    pick.add_argument("--run-dir", type=Path)
+    pick.add_argument("--node-id")
+    pick.add_argument("--verdict")
+    clean.add_argument("--run-dir", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "integrate":
+            integrate(args.repo, args)
+        else:
+            assert_clean(args.repo, args.run_dir)
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(error.stderr or f"{error}\n")
+        return 1
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f"{error}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
