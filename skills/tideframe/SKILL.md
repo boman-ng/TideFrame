@@ -89,7 +89,7 @@ Call `orchestrator_capabilities` once per thread before `delegate_task`. Reuse a
 | Scout | `antigravity` / `gemini-helium` (`thought_level: "high"`) |
 | Implementer, Refactorer | `codex` / `gpt-6.3-astra` (`reasoningEffort: "medium"`) |
 | Specialist, Static Verifier, Runtime Verifier, Reviewer | `codex` / `gpt-6.3-astra` (`reasoningEffort: "high"`) |
-| Structural Reviewer | `antigravity` / `gemini-4-carbon` (`thought_level: "high"`) |
+| Structural Reviewer | `antigravity` / `gemini-4-neon` (`thought_level: "xhigh"`) |
 | Premise Advisor | `antigravity` / `claude-opus-5-5` (`thought_level: "high"`) |
 
 Explicit target-repository `AGENTS.md` or active session role overrides take precedence. Fail closed for every target, including extensions. Never silently substitute. Retry transient dispatch errors once on the identical target. Escalate a failed retry. Stop immediately and escalate if a provider or model is unavailable or quota is exhausted.
