@@ -21,13 +21,21 @@ Locate a concrete divergence such as an escaped defect, repeated fixes, false al
 
 ## Transferable Rule Scope
 
-Keep repository, toolchain, and domain facts (`DOM`) in the target repository's `AGENTS.md` or docs. Admit only stack-independent coordination rules (`INV`) here. Express each as `Cue -> Operation -> Evidence`.
+Choose the narrowest effective home.
+
+- `INV` covers universal coordination. Put design principles in [axioms.md](axioms.md), role procedures in [contracts.md](contracts.md), and routing and phase transitions in [SKILL.md](../SKILL.md).
+- `MOD` calibrates one model in `references/models/<model>.md`.
+- `DOM` keeps repository, toolchain, and domain facts in the target repository's `AGENTS.md`.
+
+**Meta-Abstraction Gate**. Admit a `MOD` rule only for an enduring cognitive tendency across unrelated repositories and tasks. Exclude role names and patches tied to specific tools, flags, or incidents. Re-audit the profile whenever the routed model version changes.
+
+Express each rule as `Cue -> Operation -> Evidence`.
 
 - **Cue**. Identify a recognizable trigger across unrelated repositories.
 - **Operation**. Name the component, exact change, and observable result that could disprove its value.
 - **Evidence**. Cite a node, thread, or failure interval and affected dimensions. Grade attribution as `helped`, `hurt`, `no observed effect`, or `confounded`. Concurrent changes or an uncontrolled run alone cannot justify promotion.
 
-Choose the narrowest effective home. Automate deterministic checks in scripts. Put optional surface behavior in extensions, design principles in [axioms.md](axioms.md), and role procedures in [contracts.md](contracts.md). Reserve [SKILL.md](../SKILL.md) for routing and phase transitions.
+Automate deterministic checks in scripts and put optional surface behavior in extensions.
 
 ## In-Place Rule Compaction
 

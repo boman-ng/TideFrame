@@ -31,7 +31,7 @@ Initialize the [Execution Trace](scripts/trace.py) for Phased, Sweep, every exte
 python3 -B "$SCRIPTS/trace.py" init --run-dir "$RUN_DIR" --title "<title>" --track "<track>" --scope "<scope>"
 ```
 
-Before each wave, register dependencies with `trace.py node --id <id> --status running --parents <ids>` (comma-separated) or `batch --spec -`. Mark fixes `causal_fix` and premise changes `double_loop`. Close manual nodes with status, causal verdict, and [evidence](references/axioms.md#evidence-levels) (`--level L2|L3|L4|L5`). Integration and triage record their own nodes.
+Before each wave, register dependencies with `trace.py node --id <id> --role "<role>" --status running --parents <ids>` (comma-separated) or `batch --spec -`. Mark fixes `causal_fix` and premise changes `double_loop`. Close manual nodes with status, causal verdict, and [evidence](references/axioms.md#evidence-levels) (`--level L2|L3|L4|L5`). Integration and triage record their own nodes.
 State lives in `$RUN_DIR/trace.json`. Check `TRACE: <path>` and link `.agent/traces/latest.html` at transitions and closeout. Retain the latest 20 traces. Display the dashboard in chat only on request.
 
 Record one to three lines per scoping check before a Phased build or parallel dispatch.
@@ -58,10 +58,12 @@ Assign [writers](references/contracts.md#1-implementer-refactorer-specialist-and
 Freeze the SHA each round. Confirm `tier1 exit=0` synchronously and wait for all gates before dispatching the [Static Verifier](references/contracts.md#3-static-verifier) and [Runtime Verifier](references/contracts.md#4-runtime-verifier) in parallel. Read static findings only through [triage.py](scripts/triage.py).
 
 ```sh
-python3 -B "$SCRIPTS/triage.py" "$RUN_DIR/static-r<n>.md" --expect-sha "<sha>" --run-dir "$RUN_DIR"
+python3 -B "$SCRIPTS/triage.py" "$RUN_DIR/static-r<n>.md" --expect-sha "<sha>" --node-id "<id>" --run-dir "$RUN_DIR"
 ```
 
 - Require a valid report for that SHA. Inspect `VERDICT: APPROVE | REQUEST_CHANGES`, `TRIAGED: ...`, and any `HIGH_P1_TRIAGE:`. Try to falsify each retained P0 and flagged P1. Record exclusion evidence or risk boundaries. Combine confirmed static and runtime defects in one fix wave.
+- Never record `RUNTIME_VERDICT: FAIL_DEFECT` as `PASS` without an explicit `ACCEPT_RISK` or `CONTRACT_AMEND` disposition.
+- Complete frozen verification before launching heavy or irreversible production or benchmark runs.
 - Limit Single-Loop verification to Round 1 and Round 2. Recheck closure and direct regressions. Repeat Phase 2 on fixes only where interfaces or structure expand.
 - Trip the Double-Loop Circuit Breaker after two consecutive failed rounds or two failed fixes under one premise. Trip early if a Round 1 P0 invalidates conservation, a state machine, or entrypoint equivalence. Consult the [Premise Advisor](references/contracts.md#6-premise-advisor) before further fixes. Allow at most Round 3 after consultation. On failure, stop and report unresolved premises.
 
@@ -73,10 +75,11 @@ Load matching contracts on demand at baseline or after Phase 3. Follow their ite
 | Human Simulator | CLI, TUI, web, onboarding, or configuration | [human_simulator.md](extensions/human_simulator.md) |
 
 ## Two-Tier Gates and Closeout
-From the main checkout, use [worktree.py](scripts/worktree.py) for each integration with synchronous tier1 (fast static and contract checks). Honor repository commit gates. Run the full suite once per final frozen SHA and supply `VERIFIED_BASELINE_GATES` to acceptance roles. Delegate long-running deployment and polling. Retain reports, remove disposable probe worktrees and branches, then end every track with `clean`. Require `CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true`.
+From the main checkout, use [worktree.py](scripts/worktree.py) for each integration with synchronous tier1 (fast static and contract checks). Honor repository commit gates. Run the full suite once per final frozen SHA and supply `VERIFIED_BASELINE_GATES` to acceptance roles. Delegate long-running deployment and polling. Retain reports. Use `worktree.py discard --worktree "<wt>"` for disposable probe and adversarial worktrees before ending every track with `clean`. Require `CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true`.
 
 ```sh
 python3 -B "$SCRIPTS/worktree.py" integrate --worktree "<wt>" --node-id "<id>" --owned "<slice>" --check-cmd "<tier1-gate-cmd>" --log-file "$TMPDIR/<slice>.log" --run-dir "$RUN_DIR"
+python3 -B "$SCRIPTS/worktree.py" discard --worktree "<wt>"
 python3 -B "$SCRIPTS/worktree.py" clean --run-dir "$RUN_DIR"
 ```
 
@@ -86,10 +89,13 @@ Call `orchestrator_capabilities` once per thread before `delegate_task`. Reuse a
 | Role | Target |
 | --- | --- |
 | Coordinator | `antigravity` / `gemini-4-neon` (`thought_level: "high"`) |
-| Scout | `antigravity` / `gemini-helium` (`thought_level: "high"`) |
+| Scout | `antigravity` / `gemini-helium` (`thought_level: "medium"`) |
 | Implementer, Refactorer | `codex` / `gpt-6.3-astra` (`reasoningEffort: "medium"`) |
 | Specialist, Static Verifier, Runtime Verifier, Reviewer | `codex` / `gpt-6.3-astra` (`reasoningEffort: "high"`) |
 | Structural Reviewer | `antigravity` / `gemini-4-neon` (`thought_level: "xhigh"`) |
 | Premise Advisor | `antigravity` / `claude-opus-5-5` (`thought_level: "high"`) |
 
-Explicit target-repository `AGENTS.md` or active session role overrides take precedence. Fail closed for every target, including extensions. Never silently substitute. Retry transient dispatch errors once on the identical target. Escalate a failed retry. Stop immediately and escalate if a provider or model is unavailable or quota is exhausted.
+Resolve each model using explicit target-repository `AGENTS.md` or active session role overrides first, then run [profile.py](scripts/profile.py) via `python3 -B "$SCRIPTS/profile.py" --model "<model>"`.
+Apply the Coordinator's own profile at Phase 0. Inline non-empty calibration into `delegate_task.task`. Continue without calibration for unprofiled overrides.
+
+Fail closed for every target, including extensions. Never silently substitute. Retry transient dispatch errors once on the identical target. Escalate a failed retry. Stop immediately and escalate if a provider or model is unavailable or quota is exhausted.

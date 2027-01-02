@@ -1,6 +1,6 @@
 # Dispatch Contracts
 
-Select roles by [track](../SKILL.md#track-selection). Include §0 in each dispatch. Replace placeholders and provide the repository path, objective, round, base and target SHAs, `RUN_DIR`, trust boundaries, and verified findings from prior rounds.
+Select roles by [track](../SKILL.md#track-selection). Include [Common Rules](#0-common-rules) in each dispatch. Replace placeholders and provide the repository path, objective, round, base and target SHAs, `RUN_DIR`, trust boundaries, and verified findings from prior rounds.
 
 ## 0. Common Rules
 
@@ -35,7 +35,9 @@ ACCEPTANCE: <inputs, entrypoint, and falsifiable outcome>
 LOCAL_SELF_CHECK: <slice-specific commands taking less than 30 seconds>
 ```
 
-Write only to authorized paths. Simplify by semantics; avoid speculative defensive fallbacks, unrequested compatibility shims, or redundant abstractions. Never impose per-file line quotas. Refactorers must state whether the baseline held. For read-only scouting, omit write and self-check fields and return only files, symbols, and evidence locations. Limit replies to 15 lines.
+Write only to authorized paths. Simplify by semantics. Avoid speculative defensive fallbacks, unrequested compatibility shims, or redundant abstractions. Never impose per-file line quotas. Extend or parametrize existing tests in `OWNED_FILES` and delete superseded tests instead of appending parallel cases. If reaching a branch requires three or more patches or mocks, test through the public boundary or return `STATUS: ESCALATE [better-design]`.
+
+Refactorers must state whether the observable contract baseline held. They may delete or consolidate redundant or implementation-coupled tests. For read-only scouting, omit write and self-check fields and return only files, symbols, and evidence locations. Limit replies to 15 lines.
 
 ## 2. Structural Reviewer
 
@@ -47,9 +49,10 @@ PRIOR_REFACTORING_PLAN: <empty on first review, approved items and dispositions 
 
 Never edit the repository or run lint or test suites. Inspect `git diff --stat` first, then read in-scope file diffs. Ignore naming and formatting preferences.
 
-- `REVIEW` applies both [axioms](axioms.md).
-- `COUPLING_LENS` examines Axiom 1. `ENTROPY_LENS` examines Axiom 2.
-- `VERIFY` checks plan closure and audits the Refactorer's own diff for bloat, duplicate configuration, orphaned references, and new coupling.
+- `REVIEW` applies both [axioms](axioms.md) to production changes and changed `tests/` files.
+- `COUPLING_LENS` applies Axiom 1 and flags tests coupled to private methods or call order.
+- `ENTROPY_LENS` applies Axiom 2 and flags redundant, tautological, or tombstone assertions.
+- `VERIFY` confirms plan closure and retirement of tests specific to retired production concepts. Audit the Refactorer's own diff for bloat, duplicate configuration, orphaned references, and new coupling.
 
 Write the full analysis to `$RUN_DIR/struct-<mode>-r<n>.md`. Include a **Net-Simplicity Proof** for each item. Show a behavior-preserving alternative that reduces concepts, indirection, or code. Group related findings into one refactoring item per line (S1, S2, ...). Limit the reply to 12 lines.
 
@@ -61,7 +64,7 @@ S<k> <file:line> <finding> <net LOC increase/decrease/unchanged>
 
 ## 3. Static Verifier
 
-Inspect production code and call chains read-only. Exclude tests, guards, development scripts, CI, and documentation. Check concurrency, boundaries, and uncovered branches against the target contract.
+Inspect production code and call chains read-only. Exclude tests, guards, development scripts, CI, and documentation. Cite a test file as `L2` evidence only when a test shim or core-logic mock actively masks a production P0 defect. Check concurrency, boundaries, and uncovered branches against the target contract.
 
 Classify unlikely edge cases as P2 and reachable nonfatal faults or degraded user experience as P1. Reserve P0 for reproducible production failures of medium or high likelihood that meet at least one criterion.
 
@@ -116,8 +119,8 @@ MODE: <mode> | REPORT: <path>
 
 For Direct, Sweep, and extension closeout, review `<from-ref>..<to-ref>` read-only in one pass.
 
-1. Apply both [axioms](axioms.md) to identify material structural defects.
-2. Assess production P0 risk under [§3](#3-static-verifier).
+1. Apply both [axioms](axioms.md) to identify material structural defects. Check that changed tests can expose a production failure and contain no tombstone assertions.
+2. Assess production P0 risk under [Static Verifier criteria](#3-static-verifier).
 3. Run `<acceptance command>` under the [Public-Entrypoint Rule](#4-runtime-verifier). Obtain [L4 or L5](axioms.md#evidence-levels) evidence.
 
 Write details to `$RUN_DIR/review-r<n>.md`. Reply in at most 15 lines with `VERDICT: APPROVE | REQUEST_CHANGES`, commands, exit codes, observations, and levels. For each defect, cite `file:line`, evidence, and the smallest fix.

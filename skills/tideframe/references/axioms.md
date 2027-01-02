@@ -20,8 +20,8 @@
 - **Anti-Goodhart**. Judge success by observable outcomes. Treat LOC, coverage, and process completion as diagnostic signals only.
 - **Near-Decomposability**. Keep strong interactions within a slice. Split independent work only across sparse, stable interfaces.
 - **Executable acceptance**. Specify real inputs, an execution path, and an independently falsifiable expected result. Deriving the oracle from the implementation makes the check circular.
-- **Characterization**. Verify observable contracts without mocking the core logic under test, freezing global clocks, or racing wall-clock sleeps.
-- **Structural guards**. Protect enduring architectural boundaries and avoid prose-substring checks for retired identifiers.
+- **Characterization**. Every new or modified test must target a falsifiable production failure boundary. Reject tautologies that restate constants, enum values, or framework guarantees and mocks that dictate private call order. Verify observable contracts without mocking the core logic under test, freezing global clocks, or racing wall-clock sleeps.
+- **Structural guards**. Protect enduring architectural boundaries. Use strict schema validation and reject negative-string tombstone assertions for retired keys or prose. Never fabricate missing contract fields or headers in test shims.
 
 ## Lower-Triangular Design Matrix
 

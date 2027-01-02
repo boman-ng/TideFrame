@@ -50,6 +50,7 @@ Phased, Sweep, extension activations, and Direct retries or escalations.
 - [worktree.py](skills/tideframe/scripts/worktree.py) integrates isolated changes, runs gates, and checks cleanup.
 - [triage.py](skills/tideframe/scripts/triage.py) checks the report revision and selects static findings for review.
 - [trace.py](skills/tideframe/scripts/trace.py) records causal dependencies and renders the Execution Trace.
+- [profile.py](skills/tideframe/scripts/profile.py) prints cognitive calibration for the resolved model, or nothing for an unprofiled model.
 - [stage.py](skills/tideframe/scripts/stage.py) stages terminal (`pty`) and web (`web`) flows on loopback.
 
 The [Human Simulator](skills/tideframe/extensions/human_simulator.md) tests
@@ -67,6 +68,7 @@ skills/tideframe/
         axioms.md
         contracts.md
         evolution.md
+        models/
     extensions/
         human_simulator.md
         ux_guidelines.md
@@ -74,6 +76,7 @@ skills/tideframe/
         worktree.py
         triage.py
         trace.py
+        profile.py
         stage.py
 scripts/validate.py
 tests/
