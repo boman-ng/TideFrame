@@ -66,10 +66,14 @@ def dirty(path: Path) -> list[str]:
     ]
 
 
-def check_checkout(repo: Path, wt: Path) -> str:
+def require_linked(repo: Path, wt: Path) -> None:
     require(wt.is_dir(), f"Worktree does not exist: {wt}")
     root = Path(git(repo, "rev-parse", "--show-toplevel"))
     require(wt != root and wt in worktrees(repo)[1:], f"Not a separate linked worktree: {wt}")
+
+
+def check_checkout(repo: Path, wt: Path) -> str:
+    require_linked(repo, wt)
     for path in (wt, repo):
         require(not dirty(path), f"Dirty checkout: {path}")
     for state in ("CHERRY_PICK_HEAD", "sequencer", "rebase-merge", "rebase-apply", "MERGE_HEAD"):
@@ -144,6 +148,8 @@ def integration(
     )
     key = args.node_id
     node: trace.Record = {"id": key}
+    if args.role:
+        node["role"] = args.role
     defaults = {"role": "Implementer", "title": f"Integrate {short}"}
     if failure is not None:
         node.update(
@@ -198,15 +204,28 @@ def integrate(repo: Path, args: argparse.Namespace) -> None:
     trace.hook(args.run_dir, lambda state: integration(state, args, branch, span, new_head))
     require(git(wt, "rev-parse", "HEAD") == head, f"Worktree HEAD changed: {wt}")
     require(not dirty(wt), f"Worktree changed: {wt}")
+    removed = remove_checkout(repo, wt, branch)
+    sys.stdout.write(
+        f"INTEGRATED: {new_head} ({len(commits)} commits, {count} files) | GC: removed {removed}\n"
+    )
+
+
+def remove_checkout(repo: Path, wt: Path, branch: str) -> str:
     git(repo, "worktree", "remove", "--force", str(wt))
     removed = str(wt)
     if branch and branch != "main" and git(repo, "branch", "--list", branch):
         git(repo, "branch", "-D", "--", branch)
         removed += f" & {branch}"
     git(repo, "worktree", "prune")
-    sys.stdout.write(
-        f"INTEGRATED: {new_head} ({len(commits)} commits, {count} files) | GC: removed {removed}\n"
-    )
+    return removed
+
+
+def discard(repo: Path, worktree: Path) -> None:
+    wt = worktree.resolve()
+    require_linked(repo, wt)
+    branch = git(wt, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    removed = remove_checkout(repo, wt, branch if branch.startswith(EPHEMERAL) else "")
+    sys.stdout.write(f"DISCARDED: {removed}\n")
 
 
 def sweep_run_dir(run_dir: Path) -> None:
@@ -260,11 +279,6 @@ def live_run_dir_procs(run_dir: Path) -> list[str]:
 
 
 def clean(repo: Path, run_dir: Path | None) -> None:
-    for cache in SKILL_ROOT.rglob("__pycache__"):
-        shutil.rmtree(cache, ignore_errors=True)
-    if run_dir:
-        sweep_run_dir(run_dir)
-    git(repo, "worktree", "prune")
     trees = worktrees(repo)
     branches = git(
         repo,
@@ -280,6 +294,10 @@ def clean(repo: Path, run_dir: Path | None) -> None:
     leaks.extend(f"dirty: {line}" for line in dirty_lines)
     leaks.extend(procs)
     require(not leaks, "LEAKS:\n" + "\n".join(leaks))
+    for cache in SKILL_ROOT.rglob("__pycache__"):
+        shutil.rmtree(cache, ignore_errors=True)
+    if run_dir:
+        sweep_run_dir(run_dir)
     sys.stdout.write("CLEAN: worktrees=1 ephemeral_branches=0 clean_tree=true\n")
 
     if path := trace.hook(run_dir):
@@ -291,10 +309,14 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     pick = commands.add_parser("integrate")
     clean_parser = commands.add_parser("clean")
-    for command in (pick, clean_parser):
+    drop = commands.add_parser("discard")
+    for command in (pick, clean_parser, drop):
         command.add_argument("--repo", type=Path, default=Path.cwd())
+    for command in (pick, clean_parser):
         command.add_argument("--run-dir", type=Path, default=trace.default_run_dir())
-    pick.add_argument("--worktree", type=Path, required=True)
+    for command in (pick, drop):
+        command.add_argument("--worktree", type=Path, required=True)
+    pick.add_argument("--role")
     pick.add_argument("--base")
     pick.add_argument("--owned", nargs="+", action="extend", default=[])
     pick.add_argument("--rewrite-message")
@@ -306,6 +328,8 @@ def main() -> int:
     try:
         if args.command == "integrate":
             integrate(args.repo, args)
+        elif args.command == "discard":
+            discard(args.repo, args.worktree)
         else:
             clean(args.repo, args.run_dir)
     except subprocess.CalledProcessError as error:

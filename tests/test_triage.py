@@ -14,7 +14,7 @@ class TriageTests(unittest.TestCase):
         self.root = Path(temp)
 
     def report(self, text: str, *args: str | Path, code: int = 0) -> str:
-        path = self.root / "review.md"
+        path = self.root / "static-r1.md"
         path.write_text(text)
         result = subprocess.run(
             [SCRIPTS / "triage.py", path, *args],
@@ -81,6 +81,41 @@ class TriageTests(unittest.TestCase):
             capture_output=True,
             timeout=10,
         )
+        subprocess.run(
+            [
+                SCRIPTS / "trace.py",
+                "node",
+                "--run-dir",
+                run,
+                "--id",
+                "p3-static-r1",
+                "--role",
+                "Static Verifier",
+                "--status",
+                "running",
+            ],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        path = run / "trace.json"
+        before = path.read_bytes()
+        options = ("--check", "--run-dir", run, "--expect-sha", "abcdef1")
+        valid = "TARGET_SHA: abcdef1\n## P0\nNone\n"
+        self.assertEqual(self.report(valid, *options), "OK: valid static report\n")
+        self.assertEqual(path.read_bytes(), before)
+        error = self.report("## P0\nNone\n", *options, code=2)
+        for fix in (
+            "TARGET_SHA: abcdef1",
+            "## P2",
+            "## P1",
+            "## P0",
+            "### F<k>: <title>",
+            "Likelihood: High | Medium | Low",
+        ):
+            self.assertIn(fix, error)
+        self.assertEqual(path.read_bytes(), before)
         output = self.report(
             "TARGET_SHA: abcdef1\n## P0\n### Loss\nLikelihood: medium\n"
             "### Crash\nLikelihood: high\n### Rare\nLikelihood: low\n"
@@ -89,8 +124,6 @@ class TriageTests(unittest.TestCase):
             "abcdef1234",
             "--run-dir",
             run,
-            "--node-id",
-            "verify",
         )
         self.assertTrue(output.startswith("VERDICT: REQUEST_CHANGES\n"))
         self.assertIn("P0_dropped_low=1 P0_kept=2", output)
@@ -98,10 +131,12 @@ class TriageTests(unittest.TestCase):
         self.assertIn("### Crash\nLikelihood: high", output)
         self.assertNotIn("Rare", output)
         (node,) = json.loads((run / "trace.json").read_text())["nodes"]
-        self.assertEqual((node["id"], node["status"], node["level"]), ("verify", "warning", "L3"))
+        self.assertEqual(
+            (node["id"], node["status"], node["level"]), ("p3-static-r1", "warning", "L3")
+        )
         self.assertEqual((node["sha"], node["p0_kept"]), ("abcdef1", 2))
         self.assertTrue(node["excerpt"].endswith("HIGH_P1_TRIAGE: 1\n- Review [src/app.py:42]"))
-        self.report("## P0\n### None\n", "--run-dir", run, "--node-id", "verify")
+        self.report("## P0\n### None\n", "--run-dir", run, "--node-id", "p3-static-r1")
         (node,) = json.loads((run / "trace.json").read_text())["nodes"]
         self.assertEqual((node["status"], node["p0_kept"]), ("done", 0))
 

@@ -51,6 +51,29 @@ class TraceTests(unittest.TestCase):
             "init", "--title", title, "--track", "Direct", "--out-dir", self.out, "--keep", "2"
         )
 
+    def test_invalid_arguments_show_subcommand_options(self) -> None:
+        for command, required, expected in (
+            (
+                "node",
+                ("--id", "check"),
+                ("--role", "--level", "L5", "--edge-kind", "double_loop", "running", "rolled_back"),
+            ),
+            ("finalize", (), ("--head-sha", "--summary", "completed", "failed", "escalated")),
+        ):
+            for invalid in (("--unknown",), ("--status", "invalid")):
+                with self.subTest(command=command, invalid=invalid):
+                    result = subprocess.run(
+                        [SCRIPT, command, *required, *invalid],
+                        cwd=self.repo,
+                        env=self.env,
+                        text=True,
+                        capture_output=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    for option in ("--run-dir", "--status", *expected):
+                        self.assertIn(option, result.stderr)
+
     def test_default_output_keeps_git_status_clean(self) -> None:
         self.env["RUN_DIR"] = ""
         result = subprocess.run(

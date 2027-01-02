@@ -50,7 +50,9 @@ class IntegrationTests(unittest.TestCase):
         return self.execute("git", *args).strip()
 
     def cli(self, command: str, *args: str | Path, code: int = 0) -> str:
-        options = ("--repo", self.repo, "--run-dir", self.run_dir)
+        options: tuple[str | Path, ...] = ("--repo", self.repo)
+        if command != "discard":
+            options += ("--run-dir", self.run_dir)
         return self.execute(SCRIPTS / "worktree.py", command, *options, *args, code=code)
 
     def prepare(self, subject: str = "feat(core): add feature") -> None:
@@ -89,9 +91,10 @@ class IntegrationTests(unittest.TestCase):
         self.assertNotIn(str(self.wt), self.git("worktree", "list", "--porcelain"))
         self.assertEqual(self.git("branch", "--list", "t3/feature"), "")
         node = self.node()
+        self.assertEqual(node["role"], "Implementer")
         self.assertEqual((node["status"], node["level"], node["sha"]), ("done", "L4", head[:7]))
 
-    def register_running(self, node_id: str = "feature") -> None:
+    def register_running(self, node_id: str = "feature", *args: str) -> None:
         self.execute(
             SCRIPTS / "trace.py",
             "node",
@@ -101,6 +104,7 @@ class IntegrationTests(unittest.TestCase):
             node_id,
             "--status",
             "running",
+            *args,
         )
 
     def test_hidden_untracked_file_blocks_integration_and_clean(self) -> None:
@@ -124,7 +128,7 @@ class IntegrationTests(unittest.TestCase):
     def test_retry_uses_registered_id_instead_of_branch_name(self) -> None:
         self.prepare()
         self.git("-C", self.wt, "branch", "-m", "t3/uuid")
-        self.register_running("slice-a")
+        self.register_running("slice-a", "--role", "Refactorer")
         error = self.integrate("--owned", "other", node_id="slice-a", code=1)
         self.assertIn("Outside --owned: feature", error)
         self.integrate("--owned", "feature", node_id="slice-a")
@@ -132,6 +136,7 @@ class IntegrationTests(unittest.TestCase):
         state = json.loads((self.run_dir / "trace.json").read_text())
         (node,) = state["nodes"]
         self.assertEqual((node["id"], node["status"]), ("slice-a", "done"))
+        self.assertEqual(node["role"], "Refactorer")
         self.assertEqual(state["status"], "completed")
 
     def test_parallel_integration_updates_only_selected_node(self) -> None:
@@ -157,7 +162,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("Invalid commit subject", self.integrate(code=1))
         self.assert_retained()
         self.assertEqual(self.node()["status"], "rolled_back")
-        self.integrate("--rewrite-message", "fix: finish")
+        self.integrate("--rewrite-message", "fix: finish", "--role", "Refactorer")
+        self.assertEqual(self.node()["role"], "Refactorer")
         self.assertEqual(self.node()["level"], "L2")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "fix: finish")
 
@@ -219,9 +225,30 @@ class IntegrationTests(unittest.TestCase):
             f"TRACE: {state['html_path']}\n",
         )
 
+    def test_discard_requires_linked_checkout_and_only_deletes_ephemeral_branch(self) -> None:
+        self.prepare()
+        for path in (self.repo, self.run_dir):
+            error = self.cli("discard", "--worktree", path, code=1)
+            self.assertIn("Not a separate linked worktree", error)
+            self.assertTrue(path.is_dir())
+        self.assertIn(f"worktree: {self.wt}", self.cli("clean", code=1))
+        self.assert_retained()
+        (self.wt / "dirty").touch()
+        output = self.cli("discard", "--worktree", self.wt)
+        self.assertEqual(output, f"DISCARDED: {self.wt} & t3/feature\n")
+        self.assertFalse(self.wt.exists())
+        self.cli("clean")
+        self.git("worktree", "add", "-b", "keep", self.wt)
+        output = self.cli("discard", "--worktree", self.wt)
+        self.assertEqual(output, f"DISCARDED: {self.wt}\n")
+        self.assertFalse(self.wt.exists())
+        self.assertEqual(self.git("rev-parse", "keep"), self.original)
+
     def test_worktree_leak(self) -> None:
+        self.wt = self.run_dir / "scratch"
         self.git("worktree", "add", "--detach", self.wt)
         self.assertIn(f"worktree: {self.wt}", self.cli("clean", code=1))
+        self.assertTrue((self.wt / ".git").is_file())
 
     def test_ephemeral_branch_leaks(self) -> None:
         for branch in ("t3/temp", "wip/temp"):

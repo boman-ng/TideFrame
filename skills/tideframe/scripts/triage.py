@@ -194,19 +194,52 @@ def render(report: Report) -> Iterator[str]:
             yield from finding.lines
 
 
+def resolve_node_id(state: trace.Record, requested: str | None, stem: str) -> str:
+    if requested:
+        return requested
+    running: list[str] = []
+    matches: list[str] = []
+    for node in state["nodes"]:
+        key = node["id"]
+        if key == stem:
+            return stem
+        verifier = node.get("role") == "Static Verifier"
+        active = node.get("status") == "running"
+        if verifier and active:
+            running.append(key)
+        if (verifier or active) and key.endswith(f"-{stem}"):
+            matches.append(key)
+    if len(running) == 1:
+        return running[0]
+    return matches[0] if len(matches) == 1 else stem
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("report", type=Path)
     parser.add_argument("--expect-sha")
+    parser.add_argument("--check", action="store_true")
     parser.add_argument("--run-dir", type=Path, default=trace.default_run_dir())
     parser.add_argument("--node-id")
     args = parser.parse_args()
     try:
         report = parse(args.report.read_text(encoding="utf-8"), args.expect_sha)
     except (OSError, ValueError) as error:
+        if args.check:
+            parser.error(
+                f"{error}\nUse TARGET_SHA: {args.expect_sha or '<sha>'} before ## P2, ## P1, "
+                "and ## P0 sections. Write None or ### F<k>: <title> followed by "
+                "Likelihood: High | Medium | Low."
+            )
         parser.error(str(error))
+    if args.check:
+        sys.stdout.write("OK: valid static report\n")
+        return
     sys.stdout.write("\n".join(render(report)) + "\n")
-    trace.hook(args.run_dir, lambda state: report.record(state, args.node_id or args.report.stem))
+    trace.hook(
+        args.run_dir,
+        lambda state: report.record(state, resolve_node_id(state, args.node_id, args.report.stem)),
+    )
 
 
 if __name__ == "__main__":

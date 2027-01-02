@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from graphlib import TopologicalSorter
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
 
 sys.dont_write_bytecode = True
 
@@ -365,11 +365,17 @@ def default_run_dir() -> Path | None:
     return Path(env) if (env := os.getenv("RUN_DIR")) else None
 
 
+class CLIParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        self.print_help(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\n")
+
+
 def arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser()
+    parser = CLIParser(allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     init, node, batch, close = (
-        commands.add_parser(k) for k in ("init", "node", "batch", "finalize")
+        commands.add_parser(k, allow_abbrev=False) for k in ("init", "node", "batch", "finalize")
     )
     for command in (init, node, batch, close):
         command.add_argument("--run-dir", type=Path, default=default_run_dir())
@@ -404,7 +410,9 @@ def arguments() -> argparse.Namespace:
     close.add_argument("--status", choices=FINAL)
     for key in ("head-sha", "summary", "finished-at"):
         close.add_argument(f"--{key}")
-    args = parser.parse_args()
+    args, unknown = parser.parse_known_args()
+    if unknown:
+        commands.choices[args.command].error(f"unrecognized arguments: {' '.join(unknown)}")
     if not args.run_dir:
         parser.error("Provide --run-dir or set RUN_DIR")
     return args
