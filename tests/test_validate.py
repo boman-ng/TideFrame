@@ -8,6 +8,8 @@ VALIDATOR = Path(__file__).resolve().parents[1] / "scripts" / "validate.py"
 SKILL = Path("skills/example")
 MANIFEST = SKILL / "SKILL.md"
 SCRIPT = SKILL / "scripts/run.py"
+MODELS = SKILL / "references/models"
+MATRIX = "## Model Routing Matrix\n| Role | Target |\n| --- | --- |\n| Scout | `p` / `alpha` |\n"
 HEADER = "---\nname: example\ndescription: A fixture\n---\n"
 HOST_PATHS = ("/home/" + "alice/file", "/Users/" + "bob/file", "C:" + r"\Users\bob")
 
@@ -101,6 +103,32 @@ class TestValidator(unittest.TestCase):
             with self.subTest(body=body):
                 self.write(MANIFEST, body)
                 self.assert_rejected(f"{MANIFEST}: {error}")
+
+    def test_missing_routed_profile(self) -> None:
+        extension = SKILL / "extensions/example.md"
+        self.write(MANIFEST, HEADER + MATRIX)
+        self.assert_rejected(f"{MANIFEST}: missing profile for routed model 'alpha'")
+        self.write(MODELS / "alpha.md", "---\nmodel: alpha\n---\nCheck evidence.")
+        self.write(extension, "- **Target Model**: `p` / `Alpha`")
+        self.assert_rejected(f"{extension}: missing profile for routed model 'Alpha'")
+
+    def test_invalid_profile(self) -> None:
+        path = MODELS / "custom.md"
+        for model, body, error in (
+            ("other", "Check evidence.", "model 'other' must match filename stem"),
+            ("custom", "", "empty profile body"),
+            ("custom", "Ask the **Static Verifier**.", "role 'Static Verifier'"),
+            ("custom", "Ask a Scout.", "role 'Scout'"),
+        ):
+            with self.subTest(error=error):
+                self.write(path, f"---\nmodel: {model}\n---\n{body}")
+                self.assert_rejected(f"{path}: {error}")
+
+    def test_custom_profile(self) -> None:
+        self.write(MANIFEST, HEADER + MATRIX + "## Other\n| Example | `p` / `ignored` |")
+        self.write(MODELS / "alpha.md", "---\nmodel: alpha\n---\nCheck evidence.")
+        self.write(MODELS / "Scout.md", "---\nmodel: Scout\n---\n" + "Reviewers and scout.\n" * 500)
+        self.assert_passes(validate("--repo-root", self.root))
 
     def test_links(self) -> None:
         for path, target, error in (

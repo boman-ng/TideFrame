@@ -2,6 +2,7 @@
 import argparse
 import ast
 import io
+import os
 import re
 import sys
 import tokenize
@@ -10,17 +11,26 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 SKIP_SCAN_DIRS = frozenset({".git", ".pytest_cache", ".ruff_cache", ".venv", ".local", ".agent"})
 HOST_PATH_RE = re.compile(r"""(?:/(?:home|Users)/[^/\s"'\x60]+/|[A-Za-z]:\\Users\\)""", re.I)
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)]*)\)")
 CODE = re.compile(r"`([^`]*)`")
+MODEL_TARGET = re.compile(r"`[^`]+`\s*/\s*`([^`]+)`")
+ROLE = re.compile(
+    r"\b(?:Coordinator|Scout|Implementer|Refactorer|Specialist|Static Verifier|Runtime Verifier|"
+    r"Structural Reviewer|Reviewer|Premise Advisor|Human Simulator)\b"
+)
 
 
-def markdown(text: str) -> tuple[set[str], list[tuple[int, str]]]:
+def markdown(rel: Path, text: str) -> tuple[set[str], list[tuple[int, str]], set[str]]:
     anchors: set[str] = set()
     links: list[tuple[int, str]] = []
+    models: set[str] = set()
+    matrix = False
+    extension = rel.parent == Path("extensions")
     fence = ""
     for number, line in enumerate(text.splitlines(), 1):
         if fence:
@@ -31,6 +41,8 @@ def markdown(text: str) -> tuple[set[str], list[tuple[int, str]]]:
             fence = marker[1]
             continue
         if heading := re.match(r"^#{1,6}\s+(.*?)(?:\s+#+\s*)?$", line):
+            if line.startswith(("# ", "## ")):
+                matrix = rel == Path("SKILL.md") and heading[1] == "Model Routing Matrix"
             title = CODE.sub(r"\1", LINK.sub(r"\1", heading[1]))
             title = title.replace("*", "").replace("~", "").strip().lower()
             slug = anchor = re.sub(r"[^\w\- ]", "", title).replace(" ", "-")
@@ -39,12 +51,30 @@ def markdown(text: str) -> tuple[set[str], list[tuple[int, str]]]:
                 index += 1
                 anchor = f"{slug}-{index}"
             anchors.add(anchor)
+        if (matrix and "|" in line) or (extension and re.search(r"\bTarget Model\b", line)):
+            models.update(MODEL_TARGET.findall(line))
         for match in LINK.finditer(CODE.sub("", line)):
             raw = match[2].strip()
             target = raw[1:-1] if re.fullmatch(r"<.*>", raw) else raw.partition(" ")[0]
             if target and not target.lower().startswith(("http://", "https://", "mailto:")):
                 links.append((number, target))
-    return anchors, links
+    return anchors, links, models
+
+
+def check_models(root: Path, skill: Path, routes: dict[Path, set[str]], errors: list[str]) -> None:
+    from skills.tideframe.scripts.profile import load_profiles
+
+    directory = skill / "references/models"
+    if not routes and not directory.is_dir():
+        return
+    profiles, failures = load_profiles(directory)
+    errors.extend(error.replace(f"{root}{os.sep}", "") for error in failures)
+    for source, models in routes.items():
+        for model in sorted(models - profiles.keys()):
+            errors.append(f"{source}: missing profile for routed model '{model}'")
+    for path, body in profiles.values():
+        if role := ROLE.search(body):
+            errors.append(f"{path.relative_to(root)}: role '{role[0]}' forbidden in model profile")
 
 
 def check_python(rel: Path, text: str, errors: list[str]) -> None:
@@ -95,6 +125,7 @@ def validate_repo(repo_root: Path) -> list[str]:
     read = cache(Path.read_text)
     anchors: dict[Path, set[str]] = {}
     links: list[tuple[Path, Path, int, str]] = []
+    routes: dict[Path, dict[Path, set[str]]] = {}
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
         if SKIP_SCAN_DIRS.intersection(rel.parts):
@@ -102,6 +133,11 @@ def validate_repo(repo_root: Path) -> list[str]:
         inside = rel.parts[0] == "skills"
         boundary = root / Path(*rel.parts[:2]) if inside else root
         if inside and path.is_symlink() and not path.resolve().is_relative_to(boundary):
+            if (
+                path.is_relative_to(boundary / "references/models")
+                or path == boundary / "references"
+            ):
+                routes.pop(boundary, None)
             errors.append(f"{rel}: symlink escapes boundary '{boundary.relative_to(root)}'")
             continue
         if "__pycache__" in rel.parts:
@@ -111,8 +147,10 @@ def validate_repo(repo_root: Path) -> list[str]:
         if path.parent == skills:
             if not path.is_dir():
                 errors.append(f"{rel}: unexpected non-directory entry in skills/")
-            elif not path.name.startswith(".") and not (path / "SKILL.md").is_file():
-                errors.append(f"{rel}: missing required SKILL.md")
+            elif not path.name.startswith("."):
+                routes[path] = {}
+                if not (path / "SKILL.md").is_file():
+                    errors.append(f"{rel}: missing required SKILL.md")
         if not path.is_file():
             continue
         suffix = path.suffix.lower()
@@ -133,10 +171,14 @@ def validate_repo(repo_root: Path) -> list[str]:
             if inside and CJK_RE.search(line):
                 errors.append(f"{rel}:{number}: CJK character inside skill")
         if suffix == ".md":
-            anchors[resolved], targets = markdown(text)
+            anchors[resolved], targets, models = markdown(path.relative_to(boundary), text)
+            if models and boundary in routes:
+                routes[boundary][rel] = models
             if inside or rel.parts[0] in {"docs", "README.md"}:
                 links.extend((rel, boundary, n, target) for n, target in targets)
 
+    for skill, sources in routes.items():
+        check_models(root, skill, sources, errors)
     for rel, boundary, number, target in links:
         path = root / rel
         name, sep, fragment = target.partition("#")
