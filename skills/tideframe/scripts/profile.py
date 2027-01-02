@@ -4,54 +4,39 @@ import re
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 MODELS_DIR = Path(__file__).resolve().parent.parent / "references" / "models"
 
 
-def parse_profile(path: Path) -> tuple[str | None, str, str | None]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        return None, "", f"{path}: {error}"
+def parse_profile(stem: str, text: str) -> tuple[str | None, str | None]:
     header = re.match(r"\A---\n(.*?)^---(?:\n|\Z)", text, re.M | re.S)
     if not header:
-        return None, "", f"{path}: missing YAML frontmatter"
+        return None, "missing YAML frontmatter"
     body = text[header.end() :].strip()
     fields = re.findall(r"^model:([^\n]*)", header[1], re.M)
     if len(fields) > 1:
-        return None, body, f"{path}: duplicate model field"
+        return None, "duplicate model field"
     model = fields[0].strip().strip("\"'").strip() if fields else ""
     if not model:
-        return None, body, f"{path}: missing or empty model"
-    if model != path.stem:
-        return model, body, f"{path}: model '{model}' must match filename stem '{path.stem}'"
+        return None, "missing or empty model"
+    if model != stem:
+        return None, f"model '{model}' must match filename stem '{stem}'"
     if not body:
-        return model, body, f"{path}: empty profile body"
-    return model, body, None
-
-
-def load_profiles(models_dir: Path = MODELS_DIR) -> tuple[dict[str, tuple[Path, str]], list[str]]:
-    profiles: dict[str, tuple[Path, str]] = {}
-    errors: list[str] = []
-    seen: dict[str, Path] = {}
-    if models_dir.is_dir():
-        for path in sorted(models_dir.glob("*.md")):
-            model, body, error = parse_profile(path)
-            if error:
-                errors.append(error)
-            if model:
-                if model in seen:
-                    errors.append(f"{path}: duplicate model '{model}' also in {seen[model]}")
-                else:
-                    seen[model] = path
-                if not error:
-                    profiles[model] = (path, body)
-    return profiles, errors
+        return None, "empty profile body"
+    return body, None
 
 
 def resolve_profile(model: str, models_dir: Path = MODELS_DIR) -> str:
-    profiles, _ = load_profiles(models_dir)
-    match = profiles.get(model.strip())
-    return match[1] + "\n" if match else ""
+    model = model.strip()
+    try:
+        for path in models_dir.glob("*.md"):
+            if path.stem == model and path.is_file():
+                body, _ = parse_profile(path.stem, path.read_text(encoding="utf-8"))
+                return f"{body}\n" if body else ""
+    except (OSError, UnicodeError):
+        return ""
+    return ""
 
 
 def main() -> None:

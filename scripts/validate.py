@@ -2,7 +2,6 @@
 import argparse
 import ast
 import io
-import os
 import re
 import sys
 import tokenize
@@ -61,22 +60,6 @@ def markdown(rel: Path, text: str) -> tuple[set[str], list[tuple[int, str]], set
     return anchors, links, models
 
 
-def check_models(root: Path, skill: Path, routes: dict[Path, set[str]], errors: list[str]) -> None:
-    from skills.tideframe.scripts.profile import load_profiles
-
-    directory = skill / "references/models"
-    if not routes and not directory.is_dir():
-        return
-    profiles, failures = load_profiles(directory)
-    errors.extend(error.replace(f"{root}{os.sep}", "") for error in failures)
-    for source, models in routes.items():
-        for model in sorted(models - profiles.keys()):
-            errors.append(f"{source}: missing profile for routed model '{model}'")
-    for path, body in profiles.values():
-        if role := ROLE.search(body):
-            errors.append(f"{path.relative_to(root)}: role '{role[0]}' forbidden in model profile")
-
-
 def check_python(rel: Path, text: str, errors: list[str]) -> None:
     if rel.match("skills/*/scripts/*.py") and not text.startswith("#!"):
         errors.append(f"{rel}:1: missing Python shebang")
@@ -111,6 +94,8 @@ def check_manifest(rel: Path, text: str, errors: list[str]) -> None:
 
 
 def validate_repo(repo_root: Path) -> list[str]:
+    from skills.tideframe.scripts.profile import parse_profile
+
     root = repo_root.resolve()
     errors: list[str] = []
     skills = root / "skills"
@@ -125,6 +110,7 @@ def validate_repo(repo_root: Path) -> list[str]:
     read = cache(Path.read_text)
     anchors: dict[Path, set[str]] = {}
     links: list[tuple[Path, Path, int, str]] = []
+    profiles: dict[Path, set[str]] = {}
     routes: dict[Path, dict[Path, set[str]]] = {}
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
@@ -133,11 +119,6 @@ def validate_repo(repo_root: Path) -> list[str]:
         inside = rel.parts[0] == "skills"
         boundary = root / Path(*rel.parts[:2]) if inside else root
         if inside and path.is_symlink() and not path.resolve().is_relative_to(boundary):
-            if (
-                path.is_relative_to(boundary / "references/models")
-                or path == boundary / "references"
-            ):
-                routes.pop(boundary, None)
             errors.append(f"{rel}: symlink escapes boundary '{boundary.relative_to(root)}'")
             continue
         if "__pycache__" in rel.parts:
@@ -171,14 +152,25 @@ def validate_repo(repo_root: Path) -> list[str]:
             if inside and CJK_RE.search(line):
                 errors.append(f"{rel}:{number}: CJK character inside skill")
         if suffix == ".md":
-            anchors[resolved], targets, models = markdown(path.relative_to(boundary), text)
+            local = path.relative_to(boundary)
+            anchors[resolved], targets, models = markdown(local, text)
+            if inside and local.parent == Path("references/models"):
+                body, error = parse_profile(path.stem, text)
+                if error:
+                    errors.append(f"{rel}: {error}")
+                elif body:
+                    profiles.setdefault(boundary, set()).add(path.stem)
+                    if role := ROLE.search(body):
+                        errors.append(f"{rel}: role '{role[0]}' forbidden in model profile")
             if models and boundary in routes:
                 routes[boundary][rel] = models
             if inside or rel.parts[0] in {"docs", "README.md"}:
                 links.extend((rel, boundary, n, target) for n, target in targets)
 
     for skill, sources in routes.items():
-        check_models(root, skill, sources, errors)
+        for source, models in sources.items():
+            for model in sorted(models - profiles.get(skill, set())):
+                errors.append(f"{source}: missing profile for routed model '{model}'")
     for rel, boundary, number, target in links:
         path = root / rel
         name, sep, fragment = target.partition("#")

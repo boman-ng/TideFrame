@@ -18,6 +18,7 @@ if str(SKILL_ROOT) not in sys.path:
 
 from scripts import trace
 
+ROLE = "Static Verifier"
 SECTION = re.compile(r"^##\s+(P[012])\b", re.I)
 HEADING = re.compile(r"^###(?!#)\s+(.+)$")
 EMPTY = re.compile(r"(?:(?:[-*]|###)\s+)?(?:none|n/a|nil)\.?", re.I)
@@ -102,7 +103,7 @@ class Report:
             f"{high} high-likelihood P1 item(s) queued for triage.",
             "excerpt": "\n".join(details),
         }
-        trace.record(state, node, title="Static Verification", role="Static Verifier")
+        trace.record(state, node, title="Static Verification", role=ROLE)
 
 
 def parse(text: str, expected: str | None) -> Report:
@@ -203,15 +204,15 @@ def resolve_node_id(state: trace.Record, requested: str | None, stem: str) -> st
         key = node["id"]
         if key == stem:
             return stem
-        verifier = node.get("role") == "Static Verifier"
+        verifier = node.get("role") == ROLE
         active = node.get("status") == "running"
         if verifier and active:
             running.append(key)
         if (verifier or active) and key.endswith(f"-{stem}"):
             matches.append(key)
-    if len(running) == 1:
-        return running[0]
-    return matches[0] if len(matches) == 1 else stem
+    if len(matches) == 1:
+        return matches[0]
+    return running[0] if len(running) == 1 else stem
 
 
 def main() -> None:
@@ -224,14 +225,14 @@ def main() -> None:
     args = parser.parse_args()
     try:
         report = parse(args.report.read_text(encoding="utf-8"), args.expect_sha)
-    except (OSError, ValueError) as error:
-        if args.check:
-            parser.error(
-                f"{error}\nUse TARGET_SHA: {args.expect_sha or '<sha>'} before ## P2, ## P1, "
-                "and ## P0 sections. Write None or ### F<k>: <title> followed by "
-                "Likelihood: High | Medium | Low."
-            )
+    except OSError as error:
         parser.error(str(error))
+    except ValueError as error:
+        parser.error(
+            f"{error}\nUse TARGET_SHA: {args.expect_sha or '<sha>'} before ## P2, ## P1, "
+            "and ## P0 sections. Write None or ### F<k>: <title> followed by "
+            "Likelihood: High | Medium | Low."
+        )
     if args.check:
         sys.stdout.write("OK: valid static report\n")
         return

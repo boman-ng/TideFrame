@@ -3,8 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from skills.tideframe.scripts.profile import load_profiles
-
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/tideframe/scripts/profile.py"
 
 
@@ -27,22 +25,15 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("--model", self.cli(code=2))
 
     def test_validation_keeps_only_bound_profiles(self) -> None:
-        valid = self.models / "valid.md"
+        options = ("--models-dir", self.models, "--model")
+        (self.models / "valid.md").write_text("---\nmodel: 'valid'\n---\nRight")
         for name, text in {
             "bare": "model: bare\n",
             "alias": "---\nmodel: valid\n---\nWrong",
             "empty": "---\nmodel: empty\n---\n  ",
             "missing": "---\nmodel: \n---\nBody",
-            "valid": "---\nmodel: 'valid'\n---\nRight",
+            "dup": "---\nmodel: dup\nmodel: dup\n---\nBody",
         }.items():
             (self.models / f"{name}.md").write_text(text)
-        profiles, errors = load_profiles(self.models)
-        self.assertEqual(profiles, {"valid": (valid, "Right")})
-        for message in (
-            "frontmatter",
-            "match filename",
-            "duplicate model",
-            "empty profile body",
-            "empty model",
-        ):
-            self.assertIn(message, "\n".join(errors))
+            self.assertEqual(self.cli(*options, name), "", name)
+        self.assertEqual(self.cli(*options, "valid"), "Right\n")

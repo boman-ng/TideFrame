@@ -411,10 +411,11 @@ def arguments() -> argparse.Namespace:
     for key in ("head-sha", "summary", "finished-at"):
         close.add_argument(f"--{key}")
     args, unknown = parser.parse_known_args()
+    subparser = commands.choices[args.command]
     if unknown:
-        commands.choices[args.command].error(f"unrecognized arguments: {' '.join(unknown)}")
+        subparser.error(f"unrecognized arguments: {' '.join(unknown)}")
     if not args.run_dir:
-        parser.error("Provide --run-dir or set RUN_DIR")
+        subparser.error("Provide --run-dir or set RUN_DIR")
     return args
 
 

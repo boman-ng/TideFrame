@@ -81,6 +81,7 @@ class TraceTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("Provide --run-dir or set RUN_DIR", result.stderr)
+        self.assertIn("--run-dir RUN_DIR", result.stderr)
         with tempfile.TemporaryDirectory() as run:
             self.run_dir = Path(run)
             self.trace("init", "--title", "Test", "--track", "Direct")

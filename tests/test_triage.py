@@ -13,9 +13,10 @@ class TriageTests(unittest.TestCase):
         temp = self.enterContext(tempfile.TemporaryDirectory())
         self.root = Path(temp)
 
-    def report(self, text: str, *args: str | Path, code: int = 0) -> str:
+    def report(self, text: str | None, *args: str | Path, code: int = 0) -> str:
         path = self.root / "static-r1.md"
-        path.write_text(text)
+        if text is not None:
+            path.write_text(text)
         result = subprocess.run(
             [SCRIPTS / "triage.py", path, *args],
             cwd=self.root,
@@ -63,42 +64,19 @@ class TriageTests(unittest.TestCase):
 
     def test_retains_medium_and_high_and_updates_trace(self) -> None:
         run = self.root / "run"
-        subprocess.run(
-            [
-                SCRIPTS / "trace.py",
-                "init",
-                "--run-dir",
-                run,
-                "--title",
-                "Review",
-                "--track",
-                "Direct",
-                "--base-sha",
-                "abcdef1",
-            ],
-            cwd=self.root,
-            check=True,
-            capture_output=True,
-            timeout=10,
-        )
-        subprocess.run(
-            [
-                SCRIPTS / "trace.py",
-                "node",
-                "--run-dir",
-                run,
-                "--id",
-                "p3-static-r1",
-                "--role",
-                "Static Verifier",
-                "--status",
-                "running",
-            ],
-            cwd=self.root,
-            check=True,
-            capture_output=True,
-            timeout=10,
-        )
+
+        def trace(command: str, *args: str) -> None:
+            subprocess.run(
+                [SCRIPTS / "trace.py", command, "--run-dir", run, *args],
+                cwd=self.root,
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+
+        trace("init", "--title", "Review", "--track", "Direct", "--base-sha", "abcdef1")
+        verifier = ("--role", "Static Verifier", "--status", "running")
+        trace("node", "--id", "p3-static-r1", *verifier)
         path = run / "trace.json"
         before = path.read_bytes()
         options = ("--check", "--run-dir", run, "--expect-sha", "abcdef1")
@@ -130,19 +108,29 @@ class TriageTests(unittest.TestCase):
         self.assertIn("### Loss\nLikelihood: medium", output)
         self.assertIn("### Crash\nLikelihood: high", output)
         self.assertNotIn("Rare", output)
-        (node,) = json.loads((run / "trace.json").read_text())["nodes"]
+        (node,) = json.loads(path.read_text())["nodes"]
         self.assertEqual(
             (node["id"], node["status"], node["level"]), ("p3-static-r1", "warning", "L3")
         )
         self.assertEqual((node["sha"], node["p0_kept"]), ("abcdef1", 2))
         self.assertTrue(node["excerpt"].endswith("HIGH_P1_TRIAGE: 1\n- Review [src/app.py:42]"))
-        self.report("## P0\n### None\n", "--run-dir", run, "--node-id", "p3-static-r1")
-        (node,) = json.loads((run / "trace.json").read_text())["nodes"]
+        trace("node", "--id", "p3-static-r2", *verifier)
+        self.report(valid, "--run-dir", run)
+        first, second = json.loads(path.read_text())["nodes"]
+        self.assertEqual((first["status"], second["status"]), ("done", "running"))
+        self.report("## P0\n### None\n", "--run-dir", run, "--node-id", "p3-static-r2")
+        node = json.loads(path.read_text())["nodes"][1]
         self.assertEqual((node["status"], node["p0_kept"]), ("done", 0))
+
+    def test_missing_report(self) -> None:
+        error = self.report(None, "--check", code=2)
+        self.assertIn("static-r1.md", error)
+        self.assertNotIn("## P0", error)
 
     def test_sha_mismatch(self) -> None:
         error = self.report("TARGET_SHA: abcdef1\n## P0\n", "--expect-sha", "7654321", code=2)
         self.assertIn("TARGET_SHA mismatch", error)
+        self.assertIn("Use TARGET_SHA: 7654321", error)
 
     def test_fenced_headings_do_not_count(self) -> None:
         for marker in ("```", "~~~"):

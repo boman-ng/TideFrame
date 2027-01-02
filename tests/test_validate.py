@@ -42,11 +42,12 @@ class TestValidator(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def assert_rejected(self, diagnostic: str) -> None:
+    def assert_rejected(self, *diagnostics: str) -> None:
         result = validate("--repo-root", self.root)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "")
-        self.assertIn("[ERROR] " + diagnostic, result.stderr)
+        for diagnostic in diagnostics:
+            self.assertIn("[ERROR] " + diagnostic, result.stderr)
 
     def test_valid_fixture(self) -> None:
         self.write("docs/usage guide.md", "# **Usage**  [Guide](PHILOSOPHY.md) `x_y`! ###")
@@ -107,21 +108,32 @@ class TestValidator(unittest.TestCase):
     def test_missing_routed_profile(self) -> None:
         extension = SKILL / "extensions/example.md"
         self.write(MANIFEST, HEADER + MATRIX)
-        self.assert_rejected(f"{MANIFEST}: missing profile for routed model 'alpha'")
+        link = MODELS / "escape.md"
+        (self.root / MODELS).mkdir(parents=True)
+        (self.root / link).symlink_to(self.root / "README.md")
+        self.assert_rejected(
+            f"{link}: symlink escapes", f"{MANIFEST}: missing profile for routed model 'alpha'"
+        )
+        (self.root / link).unlink()
         self.write(MODELS / "alpha.md", "---\nmodel: alpha\n---\nCheck evidence.")
         self.write(extension, "- **Target Model**: `p` / `Alpha`")
         self.assert_rejected(f"{extension}: missing profile for routed model 'Alpha'")
 
     def test_invalid_profile(self) -> None:
         path = MODELS / "custom.md"
-        for model, body, error in (
-            ("other", "Check evidence.", "model 'other' must match filename stem"),
-            ("custom", "", "empty profile body"),
-            ("custom", "Ask the **Static Verifier**.", "role 'Static Verifier'"),
-            ("custom", "Ask a Scout.", "role 'Scout'"),
+        header = "---\nmodel: custom\n---\n"
+        for text, error in (
+            ("Body", "missing YAML frontmatter"),
+            ("---\nmodel: custom\nmodel: custom\n---\nBody", "duplicate model field"),
+            ("---\n---\nBody", "missing or empty model"),
+            ("---\nmodel: ''\n---\nBody", "missing or empty model"),
+            ("---\nmodel: other\n---\nBody", "model 'other' must match filename stem"),
+            (header, "empty profile body"),
+            (header + "Ask the **Static Verifier**.", "role 'Static Verifier'"),
+            (header + "Ask a Scout.", "role 'Scout'"),
         ):
-            with self.subTest(error=error):
-                self.write(path, f"---\nmodel: {model}\n---\n{body}")
+            with self.subTest(text=text):
+                self.write(path, text)
                 self.assert_rejected(f"{path}: {error}")
 
     def test_custom_profile(self) -> None:
